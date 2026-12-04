@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CAMPAIGN_LIMITS,
   TYPED_CONFIRM_THRESHOLD,
+  type AiCampaignNote,
   type CampaignFields,
 } from "@/lib/campaign-constants";
 import SendProgress, { useSendLoop } from "./SendProgress";
@@ -54,6 +55,7 @@ export default function CampaignComposer({
   initialPreview,
   subscribers,
   mailer,
+  aiNote = null,
 }: {
   campaignId: string;
   initialFields: CampaignFields;
@@ -61,6 +63,8 @@ export default function CampaignComposer({
   initialPreview: Preview;
   subscribers: { email: string; location: string | null }[];
   mailer: { ready: boolean; missing: string[]; from: string | null };
+  /** Set when "Generate campaign" wrote this draft. */
+  aiNote?: AiCampaignNote | null;
 }) {
   const router = useRouter();
   const [fields, setFields] = useState<CampaignFields>(initialFields);
@@ -235,6 +239,8 @@ export default function CampaignComposer({
       </div>
 
       {saveState.error && <p className="mb-4 text-sm text-rose-700" role="alert">{saveState.error}</p>}
+
+      {aiNote && <AiNoteBanner note={aiNote} />}
 
       {!mailer.ready && (
         <div className="mb-6 border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -815,6 +821,32 @@ function Recipients({
             ))}
           </ul>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Why an AI draft holds the bottles it does. Disclosed rather than hidden: the
+ * operator is about to put their name on this copy, and should know it was
+ * written for them and from what.
+ */
+function AiNoteBanner({ note }: { note: AiCampaignNote }) {
+  const sold = (o: number) => (o === 0 ? "no orders" : `${o} ${o === 1 ? "order" : "orders"}`);
+  return (
+    <div className="mb-6 border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-950">
+      <p>
+        <strong className="font-semibold">Written by AI</strong> from your best sellers over {note.period}.
+        Read it through before you send.
+      </p>
+      <p className="mt-1.5 text-sky-900">
+        Bottles: {note.picked.map((p) => `${p.name} (${sold(p.orders)})`).join(", ")}.
+      </p>
+      {note.skipped.length > 0 && (
+        <p className="mt-1 text-sky-900/80 text-xs">
+          Skipped because your last {note.checkedCampaigns === 1 ? "campaign" : `${note.checkedCampaigns} campaigns`}{" "}
+          already featured them: {note.skipped.join(", ")}.
+        </p>
       )}
     </div>
   );

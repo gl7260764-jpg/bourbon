@@ -7,6 +7,7 @@ import {
   type CampaignFields,
 } from "@/lib/campaign-constants";
 import { sendProblems } from "@/lib/campaign-template";
+import { deleteAiCampaignNote } from "@/lib/campaign-ai";
 import {
   CampaignError,
   countRemaining,
@@ -143,6 +144,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         // drafts can go.
         if (!isDraft) return fail("Sent campaigns are kept as a record and cannot be deleted.", 409);
         await prisma.campaign.delete({ where: { id } });
+        await deleteAiCampaignNote(id);
         revalidatePath("/admin/campaigns");
         return NextResponse.json({ ok: true });
       }

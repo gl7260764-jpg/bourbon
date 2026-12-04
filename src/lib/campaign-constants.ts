@@ -25,6 +25,22 @@ export const TYPED_CONFIRM_THRESHOLD = 50;
 export const PREVIEW_UNSUBSCRIBE_TOKEN = "preview";
 
 export type CampaignStatus = "DRAFT" | "SENDING" | "SENT";
+
+/**
+ * What "Generate campaign" built a draft from. Stored beside the draft and
+ * shown above it in the composer, so the operator can see why these bottles.
+ */
+export interface AiCampaignNote {
+  generatedAt: string;
+  model: string;
+  /** "the last 90 days", or "all time". */
+  period: string;
+  picked: { name: string; orders: number; units: number }[];
+  /** Bottles passed over because a recent campaign already featured them. */
+  skipped: string[];
+  /** How many recent campaigns were checked for repeats. */
+  checkedCampaigns: number;
+}
 export type CampaignAudience = "ALL" | "SELECTED";
 
 /** What the operator edits. Stored on Campaign as-is. */

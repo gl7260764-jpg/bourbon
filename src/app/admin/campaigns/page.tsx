@@ -6,7 +6,9 @@ import {
   asCampaignStatus,
 } from "@/lib/campaign-constants";
 import { campaignMailerConfig } from "@/lib/campaign-mailer";
+import { openaiConfig } from "@/lib/openai";
 import NewCampaignButton from "./NewCampaignButton";
+import GenerateCampaignButton from "./GenerateCampaignButton";
 
 export const metadata = { title: "Campaigns | Admin" };
 export const dynamic = "force-dynamic";
@@ -69,7 +71,10 @@ export default async function CampaignsPage() {
             {subscribed} active {subscribed === 1 ? "subscriber" : "subscribers"} · sent through Brevo
           </p>
         </div>
-        <NewCampaignButton />
+        <div className="flex items-start gap-3 flex-wrap">
+          <GenerateCampaignButton ready={openaiConfig().ready} />
+          <NewCampaignButton />
+        </div>
       </div>
 
       {!mailer.ready && (

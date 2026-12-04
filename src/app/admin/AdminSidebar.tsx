@@ -20,6 +20,11 @@ const NAV = [
       "M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4",
   },
   {
+    href: "/admin/trending",
+    label: "Trending bottles",
+    iconPath: "M13 7h8m0 0v8m0-8l-8 8-4-4-6 6",
+  },
+  {
     href: "/admin/categories",
     label: "Categories",
     iconPath: "M4 6h16M4 12h16M4 18h16",

@@ -17,6 +17,7 @@ import {
   resolveContent,
   sendSummary,
 } from "@/lib/campaigns";
+import { getAiCampaignNote } from "@/lib/campaign-ai";
 import CampaignComposer from "./CampaignComposer";
 import SentCampaign from "./SentCampaign";
 
@@ -33,7 +34,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
 
   if (status === "DRAFT") {
     const fields = fieldsOf(campaign);
-    const [subscribers, bottles, content, recipients] = await Promise.all([
+    const [subscribers, bottles, content, recipients, aiNote] = await Promise.all([
       prisma.subscriber.findMany({
         where: { status: "SUBSCRIBED" },
         orderBy: { createdAt: "desc" },
@@ -43,6 +44,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
       loadFeaturedBottles(campaignProductIds(campaign)),
       resolveContent(fields),
       countRemaining(campaign),
+      getAiCampaignNote(campaign.id),
     ]);
 
     return (
@@ -66,6 +68,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
           location: [s.visitor?.city, s.visitor?.country].filter(Boolean).join(", ") || null,
         }))}
         mailer={{ ready: mailer.ready, missing: mailer.missing, from: mailer.from }}
+        aiNote={aiNote}
       />
     );
   }

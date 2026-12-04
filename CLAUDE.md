@@ -35,6 +35,28 @@ thresholds in `src/lib/follow-up-constants.ts`.
 - No payment details ever go in the email, only a one-click sign-in link to
   the order. Same rule as `paymentDetailsEmail.ts`.
 
+## OpenAI features
+
+Two admin buttons call OpenAI (`src/lib/openai.ts`, plain fetch to the
+Responses API, key in `OPENAI_API_KEY`, model `gpt-5.5` unless
+`OPENAI_MODEL` says otherwise). Neither runs on a schedule — each call costs
+money, so only a button press starts one.
+
+- **Generate campaign** (`/admin/campaigns`, `src/lib/campaign-ai.ts`) saves an
+  ordinary draft; nothing is sent. The *code* picks the bottles — most-ordered
+  over the first of 30/90/365 days/all time with enough orders to rank four,
+  skipping bottles from the last 3 campaigns that had any (drafts included).
+  The model only writes copy from a per-bottle fact sheet. A note stored in
+  `Setting` under `campaign-ai:<id>` shows the operator why those bottles.
+  Read the output against the product data after editing the prompt — these
+  go to customers.
+- **Trending bottles** (`/admin/trending`, `src/lib/market-research.ts`) runs a
+  web search for bottles in demand now that the catalogue lacks. A source link
+  is shown only if the search really opened that page; a suggestion matching a
+  catalogue name is dropped and listed as dropped. History lives in `Setting`
+  under `market-research.history`.
+- Never put customer data (emails, addresses, order contacts) in a prompt.
+
 ## Analytics traffic filter
 
 `/admin/analytics` has a **Real users / Bots / All traffic** filter that
