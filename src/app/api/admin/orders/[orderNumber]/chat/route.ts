@@ -9,16 +9,8 @@ import {
   markRead,
   MAX_BODY_CHARS,
 } from "@/lib/order-chat";
-import {
-  baseMimeType,
-  CHAT_AUDIO_MIME_TYPES,
-  CHAT_IMAGE_MIME_TYPES,
-  MAX_CHAT_AUDIO_BYTES,
-  MAX_CHAT_IMAGE_BYTES,
-  MAX_VOICE_NOTE_MS,
-  uploadChatAudio,
-  uploadChatImage,
-} from "@/lib/cloudinary";
+import { replyToIdFrom, uploadChatAttachment } from "@/lib/chat-attachments";
+import { messagePreview } from "@/lib/chat-files";
 
 import {
   TYPING_WINDOW_MS,
@@ -138,63 +130,27 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     }
   }
 
-  if (!hasFile) {
-    const message = await appendMessage({
-      conversationId: thread.id, sender: "ADMIN", kind: "TEXT", body,
-    });
-    await pingCustomer(body.length > 90 ? `${body.slice(0, 90)}…` : body);
-    await publishChatMessage(orderChannel(orderNumber), message);
-    return NextResponse.json({ message });
+  let attachment = null;
+  if (hasFile) {
+    const up = await uploadChatAttachment(file, form.get("durationMs"));
+    if (!up.ok) return NextResponse.json({ error: up.error }, { status: up.status });
+    attachment = up.attachment;
   }
 
-  const mime = baseMimeType(file.type);
-  const isImage = CHAT_IMAGE_MIME_TYPES.has(mime);
-  const isAudio = CHAT_AUDIO_MIME_TYPES.has(mime);
-  if (!isImage && !isAudio) {
-    return NextResponse.json(
-      { error: "Only images and voice notes can be attached." },
-      { status: 415 },
-    );
-  }
-  const cap = isAudio ? MAX_CHAT_AUDIO_BYTES : MAX_CHAT_IMAGE_BYTES;
-  if (file.size > cap) {
-    return NextResponse.json(
-      { error: `That file is too large (max ${Math.round(cap / 1024 / 1024)}MB).` },
-      { status: 413 },
-    );
-  }
-
-  try {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    if (isAudio) {
-      const up = await uploadChatAudio(buffer);
-      const clientMs = Number(form.get("durationMs"));
-      const durationMs = up.durationMs
-        ?? (Number.isFinite(clientMs) && clientMs > 0
-          ? Math.min(Math.round(clientMs), MAX_VOICE_NOTE_MS)
-          : null);
-      const message = await appendMessage({
-        conversationId: thread.id, sender: "ADMIN", kind: "VOICE", body,
-        mediaPublicId: up.publicId, mediaMimeType: mime,
-        mediaDurationMs: durationMs, mediaBytes: up.bytes,
-      });
-      await pingCustomer("Sent you a voice note.");
-      await publishChatMessage(orderChannel(orderNumber), message);
-    return NextResponse.json({ message });
-    }
-    const up = await uploadChatImage(buffer);
-    const message = await appendMessage({
-      conversationId: thread.id, sender: "ADMIN", kind: "IMAGE", body,
-      mediaPublicId: up.publicId, mediaMimeType: mime, mediaBytes: up.bytes,
-    });
-    await pingCustomer("Sent you a photo.");
-    await publishChatMessage(orderChannel(orderNumber), message);
-    return NextResponse.json({ message });
-  } catch (err) {
-    console.error("[admin order-chat] attachment failed:", err);
-    return NextResponse.json(
-      { error: "Could not upload that attachment. Please try again." },
-      { status: 502 },
-    );
-  }
+  const message = await appendMessage({
+    conversationId: thread.id,
+    sender: "ADMIN",
+    kind: attachment?.kind ?? "TEXT",
+    body,
+    replyToId: replyToIdFrom(form.get("replyToId")),
+    ...attachment,
+  });
+  const preview = messagePreview({
+    ...message,
+    mediaMimeType: attachment?.mediaMimeType,
+    mediaFileName: attachment?.mediaFileName,
+  });
+  await pingCustomer(preview.length > 90 ? `${preview.slice(0, 90)}…` : preview);
+  await publishChatMessage(orderChannel(orderNumber), message);
+  return NextResponse.json({ message });
 }

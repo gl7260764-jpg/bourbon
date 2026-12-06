@@ -733,6 +733,21 @@ model ChatMessage {
   mediaMimeType   String?
   mediaDurationMs Int?
   mediaBytes      Int?
+  /**
+   * The name a document (PDF, Word, Excel, CSV, text) was sent under, shown on
+   * its card. Documents are `kind` TEXT with a media id and a document mime
+   * type — not a new ChatMessageKind, for the reason given on invoiceId below.
+   */
+  mediaFileName   String?
+
+  /**
+   * The message this one answers, WhatsApp-style. Nullable and SetNull so a
+   * reply never depends on its original surviving; a soft-deleted original
+   * renders as "deleted" inside the quote rather than disappearing.
+   */
+  replyToId String?
+  replyTo   ChatMessage?  @relation("ChatReply", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   ChatMessage[] @relation("ChatReply")
 
   /// Order this message was about, when it has one. Set on messages migrated
   /// out of the old per-order threads and on anything sent from an order's
@@ -762,9 +777,10 @@ model ChatMessage {
   deletedBy String?
 
   /**
-   * Set when an operator edits their own message. Not shown to the customer,
-   * who just sees the current text. originalBody keeps what it said before the
-   * FIRST edit, so the original wording is never lost to a later one.
+   * Set when someone edits their own message: the operator at any time, a
+   * customer within 15 minutes of sending. originalBody keeps what it said
+   * before the FIRST edit, so the original wording is never lost to a later
+   * one. deletedBy above is "admin" or "customer" accordingly.
    */
   editedAt     DateTime?
   originalBody String?   @db.Text

@@ -289,6 +289,51 @@ export async function uploadChatAudio(
   };
 }
 
+/* Documents (PDF, Word, Excel, CSV, text) go up as resource_type "raw" under a
+   name that keeps the extension, so the download arrives as a .pdf and not
+   as an anonymous blob. */
+export async function uploadChatDocument(
+  buffer: Buffer,
+  ext: string,
+): Promise<{ publicId: string; bytes: number }> {
+  if (!process.env.CLOUDINARY_URL) {
+    throw new Error("Cloudinary is not configured (missing CLOUDINARY_URL).");
+  }
+  const result = await new Promise<UploadApiResponse>((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "bourbon/chat-files",
+        public_id: `${crypto.randomUUID()}.${ext}`,
+        resource_type: "raw",
+        type: "authenticated",
+      },
+      (error, uploaded) => {
+        if (error) return reject(error);
+        if (!uploaded) return reject(new Error("Cloudinary returned an empty response."));
+        resolve(uploaded);
+      },
+    );
+    stream.end(buffer);
+  });
+  return { publicId: result.public_id, bytes: result.bytes };
+}
+
+/**
+ * Short-lived link to a chat document.
+ *
+ * Not cloudinary.url like the images: this account refuses to deliver PDFs
+ * through the CDN at all (401 "deny or ACL failure", checked against it),
+ * whatever the signature. The API's private download is signed with the
+ * secret, expires, and answers inline — so a PDF opens in the browser tab.
+ */
+export function signedChatDocumentUrl(publicId: string, ttlSeconds = 900): string {
+  return cloudinary.utils.private_download_url(publicId, "", {
+    resource_type: "raw",
+    type: "authenticated",
+    expires_at: Math.floor(Date.now() / 1000) + ttlSeconds,
+  });
+}
+
 /** Signed URL for a chat attachment. `video` covers audio, as above. */
 export function signedChatMediaUrl(
   publicId: string,

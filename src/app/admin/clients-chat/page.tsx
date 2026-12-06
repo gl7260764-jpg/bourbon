@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { SETTLEMENT_LABEL } from "@/lib/order-status";
+import { messagePreview } from "@/lib/chat-files";
 
 export const metadata = { title: "Clients chat | Admin" };
 export const dynamic = "force-dynamic";
@@ -37,9 +38,10 @@ export default async function ClientsChatPage() {
         },
       },
       messages: {
+        where: { deletedAt: null },
         orderBy: { createdAt: "desc" },
         take: 1,
-        select: { kind: true, body: true, sender: true },
+        select: { kind: true, body: true, sender: true, mediaMimeType: true, mediaFileName: true },
       },
     },
   });
@@ -79,12 +81,7 @@ export default async function ClientsChatPage() {
           {threads.map((t) => {
             if (!t.order) return null;
             const last = t.messages[0];
-            const preview =
-              last?.kind === "IMAGE"
-                ? "📷 Photo"
-                : last?.kind === "VOICE"
-                  ? "🎤 Voice note"
-                  : (last?.body ?? "").slice(0, 110) || "No messages yet";
+            const preview = (last ? messagePreview(last) : "").slice(0, 110) || "No messages yet";
             return (
               <li key={t.id}>
                 <Link

@@ -4,9 +4,37 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import InvoiceCard from "@/components/InvoiceCard";
 import ChatAvatar from "@/components/ChatAvatar";
+import {
+  ComposerBanner,
+  FileCard,
+  jumpToMessage,
+  Linkified,
+  previewOf,
+  ReplyQuote,
+  type ChatFile,
+  type ReplyRef,
+} from "@/components/chat/MessageContent";
+import {
+  ConfirmDelete,
+  CopyIcon,
+  copyMessageText,
+  EditIcon,
+  MessageRow,
+  ReplyIcon,
+  TrashIcon,
+  type MessageAction,
+} from "@/components/chat/MessageActions";
+import { CHAT_DOCUMENT_ACCEPT, documentTypeFor, MAX_CHAT_DOCUMENT_BYTES } from "@/lib/chat-files";
 
 const LIST_POLL_MS = 4000;
 const THREAD_POLL_MS = 3000;
+/* The 3s poll only fetches what is new. Every this-many polls it reloads the
+   whole thread instead, so a message the customer edited or deleted stops
+   showing its old self, and document links (signed for 15 minutes) stay
+   fresh on a thread left open all afternoon. */
+const FULL_SYNC_EVERY = 10;
+/* Vercel refuses request bodies over 4.5MB before the route runs. */
+const MAX_UPLOAD_BYTES = Math.round(4.4 * 1024 * 1024);
 /** Matches TYPING_PING_THROTTLE_MS on the server side. */
 const TYPING_PING_MS = 2500;
 
@@ -35,6 +63,9 @@ interface ChatMessage {
   mediaDurationMs?: number | null;
   /** Present when this message delivered an invoice. Rendered as a card. */
   invoice?: { number: string; total: string; status: string } | null;
+  file?: ChatFile | null;
+  replyTo?: ReplyRef | null;
+  edited?: boolean;
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -468,13 +499,22 @@ function Thread({
   const fileRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  /* Moderation. `menuFor` is the message whose actions are open; only one at a
-     time, so a stray tap elsewhere closes it rather than stacking menus. */
-  const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState("");
-  const [modBusy, setModBusy] = useState<string | null>(null);
-  const [modError, setModError] = useState<string | null>(null);
+  /* WhatsApp-style actions: swipe right to reply, swipe left to delete, long
+     press (phone) or the arrow on a bubble (computer) for Reply / Copy / Edit /
+     Delete. A plain tap on a bubble does nothing — it used to open Delete. */
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  /* Whatever was half-typed when an edit began, put back when it ends. */
+  const [draftBeforeEdit, setDraftBeforeEdit] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<ChatMessage | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  // Starting a reply or an edit puts the cursor where the words go.
+  useEffect(() => {
+    if (replyTo || editing) textRef.current?.focus();
+  }, [replyTo, editing]);
+  const pollCountRef = useRef(0);
   const lastIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -520,7 +560,9 @@ function Thread({
     const run = async () => {
       if (document.visibilityState === "hidden") return;
       try {
-        const after = lastIdRef.current;
+        pollCountRef.current += 1;
+        const full = pollCountRef.current % FULL_SYNC_EVERY === 0;
+        const after = full ? null : lastIdRef.current;
         const url = after
           ? `/api/admin/chat/${conversationId}?after=${after}`
           : `/api/admin/chat/${conversationId}`;
@@ -540,7 +582,11 @@ function Thread({
         if (data.customerLastReadAt !== undefined) {
           setReadAt(data.customerLastReadAt);
         }
-        if (data.messages?.length) {
+        if (!after) {
+          // Full sync: the server's list is the truth, bar a reply still in flight.
+          setMessages((prev) => [...data.messages, ...prev.filter((m) => m.id.startsWith("local-"))]);
+          lastIdRef.current = data.messages.at(-1)?.id ?? null;
+        } else if (data.messages?.length) {
           setMessages((prev) => {
             const seen = new Set(prev.map((m) => m.id));
             const fresh = data.messages.filter((m) => !seen.has(m.id));
@@ -577,11 +623,22 @@ function Thread({
 
   const sendFile = async (file: File) => {
     if (sending) return;
+    const isMedia = file.type.startsWith("image/") || file.type.startsWith("audio/");
+    if (!isMedia && !documentTypeFor(file.name, file.type)) {
+      setUploadError("Send a photo, a voice note, or a PDF, Word, Excel, CSV or text file.");
+      return;
+    }
+    const cap = isMedia ? MAX_UPLOAD_BYTES : MAX_CHAT_DOCUMENT_BYTES;
+    if (file.size > cap) {
+      setUploadError(`That file is too large to send here (max ${Math.floor(cap / 1024 / 1024)}MB).`);
+      return;
+    }
     setSending(true);
     try {
       const fd = new FormData();
       fd.append("file", file);
       if (draft.trim()) fd.append("message", draft.trim());
+      if (replyTo) fd.append("replyToId", replyTo.id);
       const res = await fetch(`/api/admin/chat/${conversationId}`, {
         method: "POST",
         body: fd,
@@ -596,6 +653,7 @@ function Thread({
       }
       setUploadError(null);
       setDraft("");
+      setReplyTo(null);
       if (data.message) {
         setMessages((prev) => [...prev, data.message!]);
         lastIdRef.current = data.message.id;
@@ -611,14 +669,23 @@ function Thread({
   const reply = async () => {
     const text = draft.trim();
     if (!text || sending) return;
+    if (editing) {
+      await saveEdit(editing, text);
+      return;
+    }
     setSending(true);
     setDraft("");
+    const quoting = replyTo;
+    setReplyTo(null);
 
     const optimistic: ChatMessage = {
       id: `local-${messages.length}`,
       body: text,
       sender: "ADMIN",
       createdAt: new Date(0).toISOString(),
+      replyTo: quoting
+        ? { id: quoting.id, sender: quoting.sender, text: previewOf(quoting), deleted: false }
+        : null,
     };
     setMessages((prev) => [...prev, optimistic]);
 
@@ -626,7 +693,7 @@ function Thread({
       const res = await fetch(`/api/admin/chat/${conversationId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, replyToId: quoting?.id }),
       });
       if (res.ok) {
         const data = (await res.json()) as { message: ChatMessage };
@@ -641,55 +708,103 @@ function Thread({
     }
   };
 
-  /* Soft delete. The row is removed from local state at once so the operator
-     sees the result immediately; the customer's next poll drops it too, with
-     no tombstone. */
-  const deleteMessage = async (messageId: string) => {
-    if (!window.confirm("Delete this message? The customer will not be told — it simply disappears from their thread.")) return;
-    setModBusy(messageId);
-    setModError(null);
-    try {
-      const res = await fetch(`/api/admin/chat/${conversationId}/messages/${messageId}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        const j = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(j.error ?? "Could not delete that message.");
-      }
-      setMessages((prev) => prev.filter((m) => m.id !== messageId));
-      setMenuFor(null);
-    } catch (e) {
-      setModError(e instanceof Error ? e.message : "Could not delete that message.");
-    } finally {
-      setModBusy(null);
-    }
-  };
+  const customerName = who.name || who.email || who.codename || "Customer";
+  const nameOf = (sender: "VISITOR" | "ADMIN") => (sender === "ADMIN" ? "You" : customerName);
 
-  const saveEdit = async (messageId: string) => {
-    const body = editDraft.trim();
-    if (!body) {
-      setModError("A message cannot be empty. Delete it instead.");
+  function startReply(m: ChatMessage) {
+    if (editing) cancelEdit();
+    setReplyTo(m);
+  }
+
+  /* Editing happens in the composer, as on WhatsApp: the text moves down
+     into it, and whatever was half-typed there comes back afterwards. */
+  function startEdit(m: ChatMessage) {
+    setReplyTo(null);
+    if (!editing) setDraftBeforeEdit(draft);
+    setEditing(m);
+    setDraft(m.body);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setDraft(draftBeforeEdit);
+    setDraftBeforeEdit("");
+  }
+
+  const saveEdit = async (m: ChatMessage, body: string) => {
+    if (body === m.body) {
+      cancelEdit();
       return;
     }
-    setModBusy(messageId);
-    setModError(null);
+    setSending(true);
+    setUploadError(null);
     try {
-      const res = await fetch(`/api/admin/chat/${conversationId}/messages/${messageId}`, {
+      const res = await fetch(`/api/admin/chat/${conversationId}/messages/${m.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ body }),
       });
       const j = (await res.json().catch(() => ({}))) as { message?: ChatMessage; error?: string };
-      if (!res.ok || !j.message) throw new Error(j.error ?? "Could not save that edit.");
-      setMessages((prev) => prev.map((m) => (m.id === messageId ? j.message! : m)));
-      setEditingId(null);
-      setMenuFor(null);
-    } catch (e) {
-      setModError(e instanceof Error ? e.message : "Could not save that edit.");
+      if (!res.ok || !j.message) {
+        setUploadError(j.error ?? "Could not save that edit.");
+        return;
+      }
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? j.message! : x)));
+      setEditing(null);
+      setDraft(draftBeforeEdit);
+      setDraftBeforeEdit("");
+    } catch {
+      setUploadError("Network error. Please try again.");
     } finally {
-      setModBusy(null);
+      setSending(false);
     }
   };
+
+  /* Soft delete. The row leaves local state at once; the customer's next poll
+     drops it too, with no tombstone. */
+  const confirmDelete = async () => {
+    const m = pendingDelete;
+    if (!m) return;
+    setDeleting(true);
+    setUploadError(null);
+    try {
+      const res = await fetch(`/api/admin/chat/${conversationId}/messages/${m.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { error?: string };
+        setUploadError(j.error ?? "Could not delete that message.");
+        return;
+      }
+      setMessages((prev) => prev.filter((x) => x.id !== m.id));
+      if (replyTo?.id === m.id) setReplyTo(null);
+      if (editing?.id === m.id) cancelEdit();
+      onActivity();
+    } catch {
+      setUploadError("Network error. Please try again.");
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
+  };
+
+  function actionsFor(m: ChatMessage): MessageAction[] {
+    // A reply still on its way has no id the server knows yet.
+    if (m.id.startsWith("local-")) return [];
+    const list: MessageAction[] = [
+      { key: "reply", label: "Reply", icon: <ReplyIcon />, onSelect: () => startReply(m) },
+    ];
+    if (m.body) {
+      list.push({ key: "copy", label: "Copy", icon: <CopyIcon />, onSelect: () => void copyMessageText(m.body) });
+    }
+    /* Only our own words are editable — see chat-moderation for why the
+       customer's are not. Text only, as on WhatsApp. */
+    if (m.sender === "ADMIN" && (m.kind ?? "TEXT") === "TEXT" && !m.file && !m.invoice && m.body) {
+      list.push({ key: "edit", label: "Edit", icon: <EditIcon />, onSelect: () => startEdit(m) });
+    }
+    list.push({ key: "delete", label: "Delete", icon: <TrashIcon />, danger: true, onSelect: () => setPendingDelete(m) });
+    return list;
+  }
 
   return (
     <>
@@ -757,32 +872,28 @@ function Thread({
 
       <div ref={scrollRef} className="chat-canvas [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex-1 space-y-1.5 overflow-y-auto p-4">
         {messages.map((m) => (
-          <div
+          <MessageRow
             key={m.id}
-            className={`flex ${m.sender === "ADMIN" ? "justify-end" : "justify-start"}`}
+            id={m.id}
+            mine={m.sender === "ADMIN"}
+            actions={actionsFor(m)}
+            onSwipeRight={m.id.startsWith("local-") ? undefined : () => startReply(m)}
+            onSwipeLeft={m.id.startsWith("local-") ? undefined : () => setPendingDelete(m)}
+            highlighted={flashId === m.id}
+            widthClassName="max-w-[75%]"
+            bubbleClassName={`rounded-lg px-3 py-2 text-sm leading-relaxed shadow-[0_1px_1px_rgba(12,10,9,0.12)] ${
+              m.sender === "ADMIN"
+                ? "rounded-br-none bg-[#FBEFC8] text-bourbon-deep"
+                : "rounded-bl-none bg-white text-bourbon-deep"
+            }`}
           >
-            <div
-              /* Click to moderate. A plain div rather than a button: bubbles
-                 contain links, images and audio controls, and nesting those in
-                 a button is invalid and breaks their own clicks. */
-              role="button"
-              tabIndex={0}
-              onClick={() => { if (editingId !== m.id) { setMenuFor((cur) => (cur === m.id ? null : m.id)); setModError(null); } }}
-              onKeyDown={(e) => {
-                if (editingId === m.id) return;
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  setMenuFor((cur) => (cur === m.id ? null : m.id));
-                }
-              }}
-              className={`max-w-[75%] cursor-pointer rounded-lg px-3 py-2 text-sm leading-relaxed shadow-[0_1px_1px_rgba(12,10,9,0.12)] transition-shadow ${
-                menuFor === m.id ? "ring-2 ring-bourbon-gold/70" : ""
-              } ${
-                m.sender === "ADMIN"
-                  ? "rounded-br-none bg-[#FBEFC8] text-bourbon-deep"
-                  : "rounded-bl-none bg-white text-bourbon-deep"
-              }`}
-            >
+              {m.replyTo && (
+                <ReplyQuote
+                  reply={m.replyTo}
+                  name={nameOf(m.replyTo.sender)}
+                  onJump={(id) => jumpToMessage(id, setFlashId)}
+                />
+              )}
               {m.kind === "IMAGE" && m.mediaUrl && (
                 /* Plain <img>: the source is a signed, short-lived Cloudinary
                    URL, which next/image cannot cache or re-sign. */
@@ -810,41 +921,14 @@ function Thread({
                   #FAFAF9 — white on pale yellow, about 1.1:1. */}
               {m.invoice && m.kind !== "IMAGE" && <InvoiceCard invoice={m.invoice} />}
 
-              {editingId === m.id ? (
-                <div onClick={(e) => e.stopPropagation()}>
-                  <textarea
-                    value={editDraft}
-                    onChange={(e) => setEditDraft(e.target.value)}
-                    rows={Math.min(8, Math.max(2, editDraft.split("\n").length))}
-                    autoFocus
-                    className="w-full min-w-[15rem] resize-y rounded border border-bourbon-deep/25 bg-white p-2 text-sm text-bourbon-deep outline-none focus:border-bourbon-gold"
-                  />
-                  <div className="mt-1.5 flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void saveEdit(m.id)}
-                      disabled={modBusy === m.id}
-                      className="rounded bg-bourbon-gold px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-bourbon-deep hover:bg-bourbon-amber disabled:opacity-50 cursor-pointer"
-                    >
-                      {modBusy === m.id ? "Saving…" : "Save"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setEditingId(null); setModError(null); }}
-                      className="rounded px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-bourbon-deep/60 hover:text-bourbon-deep cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                m.body && <span className="whitespace-pre-wrap">{m.body}</span>
-              )}
+              {m.file && <FileCard file={m.file} />}
+              {m.body && <Linkified text={m.body} className="whitespace-pre-wrap break-words" />}
 
               {m.invoice && m.kind === "IMAGE" && (
                 <InvoiceCard invoice={m.invoice} variant="link" />
               )}
               <span className="mt-0.5 flex items-center justify-end gap-1 text-[10px] tabular-nums text-bourbon-deep/50">
+                {m.edited && <span className="italic">Edited</span>}
                 {new Date(m.createdAt).toLocaleTimeString(undefined, {
                   hour: "numeric",
                   minute: "2-digit",
@@ -861,45 +945,7 @@ function Thread({
                 )}
               </span>
 
-              {menuFor === m.id && editingId !== m.id && (
-                <div
-                  onClick={(e) => e.stopPropagation()}
-                  className="mt-2 flex items-center gap-1 border-t border-bourbon-deep/10 pt-2"
-                >
-                  {/* Only our own words are editable — see the API route for
-                      why the customer's are not. */}
-                  {m.sender === "ADMIN" && m.body && (
-                    <button
-                      type="button"
-                      onClick={() => { setEditingId(m.id); setEditDraft(m.body); }}
-                      className="rounded px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-bourbon-deep/70 hover:bg-bourbon-deep/5 hover:text-bourbon-deep cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => void deleteMessage(m.id)}
-                    disabled={modBusy === m.id}
-                    className="rounded px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-red-600/80 hover:bg-red-50 hover:text-red-700 disabled:opacity-50 cursor-pointer"
-                  >
-                    {modBusy === m.id ? "Deleting…" : "Delete"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMenuFor(null)}
-                    className="ml-auto rounded px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-bourbon-deep/40 hover:text-bourbon-deep cursor-pointer"
-                  >
-                    Close
-                  </button>
-                </div>
-              )}
-
-              {modError && menuFor === m.id && (
-                <p className="mt-1.5 text-[11px] text-red-600" role="alert">{modError}</p>
-              )}
-            </div>
-          </div>
+          </MessageRow>
         ))}
       </div>
 
@@ -909,13 +955,22 @@ function Thread({
             {uploadError}
           </p>
         )}
+        {replyTo && (
+          <ComposerBanner
+            mode="reply"
+            title={replyTo.sender === "ADMIN" ? "Replying to your message" : `Replying to ${customerName}`}
+            text={previewOf(replyTo)}
+            onCancel={() => setReplyTo(null)}
+          />
+        )}
+        {editing && <ComposerBanner mode="edit" title="Edit message" text={editing.body} onCancel={cancelEdit} />}
         <div className="flex items-end gap-2">
-          {/* Same media rules as the customer side: images and voice notes,
+          {/* Same rules as the customer side: photos, voice notes and documents,
               stored as Cloudinary authenticated assets. */}
           <input
             ref={fileRef}
             type="file"
-            accept="image/*,audio/*"
+            accept={`image/*,audio/*,${CHAT_DOCUMENT_ACCEPT}`}
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -926,9 +981,9 @@ function Thread({
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            disabled={sending}
+            disabled={sending || Boolean(editing)}
             aria-label="Attach a file"
-            title="Attach an image or voice note"
+            title="Photo, voice note, PDF, Word, Excel, CSV or text file"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-bourbon-deep/15 text-bourbon-deep/60 hover:border-bourbon-gold hover:text-bourbon-gold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -937,6 +992,7 @@ function Thread({
             </svg>
           </button>
           <textarea
+            ref={textRef}
             value={draft}
             onChange={(e) => {
               setDraft(e.target.value);
@@ -946,6 +1002,10 @@ function Thread({
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 reply();
+              }
+              if (e.key === "Escape") {
+                if (editing) cancelEdit();
+                else if (replyTo) setReplyTo(null);
               }
             }}
             rows={1}
@@ -957,14 +1017,27 @@ function Thread({
             onClick={reply}
             disabled={!draft.trim() || sending}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bourbon-gold text-bourbon-deep hover:bg-bourbon-amber disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-            aria-label="Send reply"
+            aria-label={editing ? "Save edit" : "Send reply"}
           >
             <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M13 6l6 6-6 6" />
+              {editing ? (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12.5l4.5 4.5L19 7.5" />
+              ) : (
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12h14M13 6l6 6-6 6" />
+              )}
             </svg>
           </button>
         </div>
       </div>
+
+      {pendingDelete && (
+        <ConfirmDelete
+          text="It disappears from the customer's chat too. They won't be told."
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => void confirmDelete()}
+        />
+      )}
     </>
   );
 }

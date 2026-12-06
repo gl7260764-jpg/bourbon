@@ -3,9 +3,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import InvoiceCard from "@/components/InvoiceCard";
 import ChatInstallCta from "@/components/ChatInstallCta";
+import {
+  ComposerBanner,
+  FileCard,
+  jumpToMessage,
+  Linkified,
+  previewOf,
+  ReplyQuote,
+  type ChatFile,
+  type ReplyRef,
+} from "@/components/chat/MessageContent";
+import {
+  ConfirmDelete,
+  CopyIcon,
+  copyMessageText,
+  EditIcon,
+  MessageRow,
+  ReplyIcon,
+  TrashIcon,
+  type MessageAction,
+} from "@/components/chat/MessageActions";
+import {
+  CHAT_DOCUMENT_ACCEPT,
+  CUSTOMER_EDIT_WINDOW_MS,
+  documentTypeFor,
+  MAX_CHAT_DOCUMENT_BYTES,
+} from "@/lib/chat-files";
 
-/* WhatsApp-shaped thread for one order. Text, images and voice notes; no
-   calls. Used by both the customer dashboard and the admin order page — the
+/* WhatsApp-shaped thread for one order. Text, images, voice notes and
+   documents; reply, copy, edit and delete from a swipe, a long press or the
+   arrow on a bubble; no calls. Used by both the customer dashboard and the admin order page — the
    only difference is `endpoint` and which side counts as "me", so the bubble
    layout and the composer never drift between the two. */
 
@@ -19,7 +46,20 @@ export type ChatMessage = {
   mediaDurationMs: number | null;
   /** Present when this message delivered an invoice. Rendered as a card. */
   invoice?: { number: string; total: string; status: string } | null;
+  /** A PDF or other document, with a short-lived link. */
+  file?: ChatFile | null;
+  /** The message this one answers. */
+  replyTo?: ReplyRef | null;
+  edited?: boolean;
 };
+
+/* Vercel turns away any request body over 4.5MB before the route runs, and
+   says so with an HTML page rather than a reason. Better to stop here. */
+const MAX_UPLOAD_BYTES = Math.round(4.4 * 1024 * 1024);
+
+function plainText(m: ChatMessage): boolean {
+  return m.kind === "TEXT" && !m.file && !m.invoice && Boolean(m.body);
+}
 
 /* Realtime is the delivery path; this interval is only the safety net for a
    dropped socket or a browser that blocked the connection. It is deliberately
@@ -111,6 +151,28 @@ export default function OrderChat({
 
   const listRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  /* WhatsApp-style message actions. Reply and edit both work through the
+     composer: a banner over it says what the next send will do. */
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
+  /* Whatever was half-typed when an edit began, put back when it ends. */
+  const [draftBeforeEdit, setDraftBeforeEdit] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<ChatMessage | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  // Starting a reply or an edit puts the cursor where the words go.
+  useEffect(() => {
+    if (replyTo || editing) textRef.current?.focus();
+  }, [replyTo, editing]);
+  /* A customer's edit/delete window is judged against this, refreshed each
+     half-minute, rather than reading the clock during render. */
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
   /* Read receipts are the operator's tool only. The customer never sees a
      tick, so nobody sits watching for one. */
   const showReadReceipts = me === "ADMIN";
@@ -220,6 +282,7 @@ export default function OrderChat({
     try {
       const fd = new FormData();
       if (contextOrderNumber) fd.append("contextOrderNumber", contextOrderNumber);
+      if (replyTo) fd.set("replyToId", replyTo.id);
       if (payload.body) fd.set("body", payload.body);
       if (payload.file) fd.set("file", payload.file);
       if (payload.durationMs) fd.set("durationMs", String(payload.durationMs));
@@ -236,6 +299,7 @@ export default function OrderChat({
       setMessages((prev) =>
         prev.some((m) => m.id === data.message!.id) ? prev : [...prev, data.message!],
       );
+      setReplyTo(null);
       return true;
     } catch {
       setError("Network error. Please try again.");
@@ -249,6 +313,10 @@ export default function OrderChat({
     e.preventDefault();
     const body = text.trim();
     if (!body || busy) return;
+    if (editing) {
+      await saveEdit(editing, body);
+      return;
+    }
     const ok = await send({ body });
     if (ok) setText("");
   }
@@ -257,7 +325,116 @@ export default function OrderChat({
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    await send({ file });
+    const isMedia = file.type.startsWith("image/") || file.type.startsWith("audio/");
+    if (!isMedia && !documentTypeFor(file.name, file.type)) {
+      setError("Send a photo, a voice note, or a PDF, Word, Excel, CSV or text file.");
+      return;
+    }
+    const cap = isMedia ? MAX_UPLOAD_BYTES : MAX_CHAT_DOCUMENT_BYTES;
+    if (file.size > cap) {
+      setError(`That file is too large to send here (max ${Math.floor(cap / 1024 / 1024)}MB).`);
+      return;
+    }
+    // Whatever is typed goes with it as the caption, as on WhatsApp.
+    const ok = await send({ file, body: text.trim() || undefined });
+    if (ok) setText("");
+  }
+
+  /* ---- Message actions ---- */
+
+  const theirName = me === "ADMIN" ? "Customer" : "Bourbon & Oak";
+  const nameOf = (sender: "VISITOR" | "ADMIN") => (sender === me ? "You" : theirName);
+
+  /** The operator may remove anything; a customer only their own, while fresh. */
+  function mayChange(m: ChatMessage): boolean {
+    if (me === "ADMIN") return true;
+    return m.sender === "VISITOR" && now - new Date(m.createdAt).getTime() < CUSTOMER_EDIT_WINDOW_MS;
+  }
+
+  function startReply(m: ChatMessage) {
+    if (editing) cancelEdit();
+    setReplyTo(m);
+  }
+
+  function startEdit(m: ChatMessage) {
+    setReplyTo(null);
+    if (!editing) setDraftBeforeEdit(text);
+    setEditing(m);
+    setText(m.body);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setText(draftBeforeEdit);
+    setDraftBeforeEdit("");
+  }
+
+  async function saveEdit(m: ChatMessage, body: string) {
+    if (body === m.body) {
+      cancelEdit();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`${endpoint}/messages/${m.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: ChatMessage; error?: string };
+      if (!res.ok || !data.message) {
+        setError(data.error ?? "Could not save that edit.");
+        return;
+      }
+      setMessages((prev) => prev.map((x) => (x.id === m.id ? data.message! : x)));
+      setEditing(null);
+      setText(draftBeforeEdit);
+      setDraftBeforeEdit("");
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmDelete() {
+    const m = pendingDelete;
+    if (!m) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      const res = await fetch(`${endpoint}/messages/${m.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(data.error ?? "Could not delete that message.");
+        return;
+      }
+      setMessages((prev) => prev.filter((x) => x.id !== m.id));
+      if (replyTo?.id === m.id) setReplyTo(null);
+      if (editing?.id === m.id) cancelEdit();
+    } catch {
+      setError("Network error. Please try again.");
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
+  }
+
+  function actionsFor(m: ChatMessage): MessageAction[] {
+    const list: MessageAction[] = [
+      { key: "reply", label: "Reply", icon: <ReplyIcon />, onSelect: () => startReply(m) },
+    ];
+    if (m.body) {
+      list.push({ key: "copy", label: "Copy", icon: <CopyIcon />, onSelect: () => void copyMessageText(m.body) });
+    }
+    if (m.sender === me && plainText(m) && mayChange(m)) {
+      list.push({ key: "edit", label: "Edit", icon: <EditIcon />, onSelect: () => startEdit(m) });
+    }
+    if (mayChange(m)) {
+      list.push({ key: "delete", label: "Delete", icon: <TrashIcon />, danger: true, onSelect: () => setPendingDelete(m) });
+    }
+    return list;
   }
 
   function stopStream() {
@@ -389,18 +566,29 @@ export default function OrderChat({
                     </span>
                   </p>
                 )}
-                <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                  <div
-                    /* Messaging convention: received white on the left, sent
-                       tinted on the right, one square corner where the tail
-                       would be. Borders dropped for a shadow — an outline on
-                       every bubble made a busy thread look like a form. */
-                    className={`max-w-[80%] rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(12,10,9,0.12)] ${
-                      mine
-                        ? "rounded-br-none bg-[#FBEFC8]"
-                        : "rounded-bl-none bg-white"
-                    }`}
-                  >
+                <MessageRow
+                  id={m.id}
+                  mine={mine}
+                  actions={actionsFor(m)}
+                  onSwipeRight={() => startReply(m)}
+                  onSwipeLeft={mayChange(m) ? () => setPendingDelete(m) : undefined}
+                  highlighted={flashId === m.id}
+                  /* Messaging convention: received white on the left, sent
+                     tinted on the right, one square corner where the tail
+                     would be. Borders dropped for a shadow — an outline on
+                     every bubble made a busy thread look like a form. */
+                  bubbleClassName={`rounded-lg px-3 py-2 shadow-[0_1px_1px_rgba(12,10,9,0.12)] ${
+                    mine ? "rounded-br-none bg-[#FBEFC8]" : "rounded-bl-none bg-white"
+                  }`}
+                >
+                    {m.replyTo && (
+                      <ReplyQuote
+                        reply={m.replyTo}
+                        name={nameOf(m.replyTo.sender)}
+                        onJump={(id) => jumpToMessage(id, setFlashId)}
+                      />
+                    )}
+
                     {m.kind === "IMAGE" && m.mediaUrl && (
                       /* Signed, short-lived Cloudinary URL. next/image would
                          proxy and cache it, which defeats an expiring link and
@@ -435,9 +623,11 @@ export default function OrderChat({
                       <InvoiceCard invoice={m.invoice} />
                     )}
 
+                    {m.file && <FileCard file={m.file} />}
+
                     {m.body && (
                       <p className="text-bourbon-deep text-sm leading-relaxed whitespace-pre-wrap break-words">
-                        {m.body}
+                        <Linkified text={m.body} />
                       </p>
                     )}
 
@@ -448,6 +638,9 @@ export default function OrderChat({
                     )}
 
                     <p className="text-bourbon-stone/70 text-[10px] text-right mt-0.5 tabular-nums flex items-center justify-end gap-1">
+                      {/* Operator-only, like the ticks: the customer has never
+                          been shown that we changed one of ours. */}
+                      {me === "ADMIN" && m.edited && <span className="italic">Edited</span>}
                       {timeOf(m.createdAt)}
                       {/* Operator-only. A double tick once the customer has
                           opened the thread since this was sent. The customer
@@ -462,8 +655,7 @@ export default function OrderChat({
                         />
                       )}
                     </p>
-                  </div>
-                </div>
+                </MessageRow>
               </div>
             );
           })
@@ -484,6 +676,17 @@ export default function OrderChat({
 
       {/* ---- Composer ---- */}
       <div className="border-t border-bourbon-deep/10 bg-white p-2">
+        {!recording && replyTo && (
+          <ComposerBanner
+            mode="reply"
+            title={replyTo.sender === me ? "Replying to your message" : `Replying to ${theirName}`}
+            text={previewOf(replyTo)}
+            onCancel={() => setReplyTo(null)}
+          />
+        )}
+        {!recording && editing && (
+          <ComposerBanner mode="edit" title="Edit message" text={editing.body} onCancel={cancelEdit} />
+        )}
         {recording ? (
           <div className="flex items-center gap-3 px-1">
             <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0" />
@@ -511,15 +714,16 @@ export default function OrderChat({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept={`image/*,${CHAT_DOCUMENT_ACCEPT}`}
               onChange={onPickFile}
               className="hidden"
             />
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              disabled={busy}
-              aria-label="Attach an image"
+              disabled={busy || Boolean(editing)}
+              aria-label="Attach a photo or document"
+              title="Photo, PDF, Word, Excel, CSV or text file"
               className="shrink-0 p-2 text-bourbon-stone hover:text-bourbon-deep transition-colors cursor-pointer disabled:opacity-50"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -529,6 +733,7 @@ export default function OrderChat({
             </button>
 
             <textarea
+              ref={textRef}
               rows={1}
               value={text}
               onChange={(e) => {
@@ -542,22 +747,30 @@ export default function OrderChat({
                   e.preventDefault();
                   void sendText(e);
                 }
+                if (e.key === "Escape") {
+                  if (editing) cancelEdit();
+                  else if (replyTo) setReplyTo(null);
+                }
               }}
               placeholder="Type a message"
               disabled={busy}
               className="flex-1 resize-none max-h-28 px-3 py-2.5 bg-bourbon-cream border border-bourbon-deep/10 text-bourbon-deep text-sm focus:outline-none focus:border-bourbon-gold transition-colors disabled:opacity-60"
             />
 
-            {text.trim() ? (
+            {text.trim() || editing ? (
               <button
                 type="submit"
-                disabled={busy}
-                aria-label="Send message"
+                disabled={busy || !text.trim()}
+                aria-label={editing ? "Save edit" : "Send message"}
                 className="shrink-0 p-2.5 bg-bourbon-gold text-bourbon-deep hover:bg-bourbon-amber transition-colors cursor-pointer disabled:opacity-60"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
-                    d="M4.5 19.5l15-7.5-15-7.5v6l9 1.5-9 1.5v6z" />
+                  {editing ? (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 12.5l4.5 4.5L19 7.5" />
+                  ) : (
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75}
+                      d="M4.5 19.5l15-7.5-15-7.5v6l9 1.5-9 1.5v6z" />
+                  )}
                 </svg>
               </button>
             ) : (
@@ -577,6 +790,19 @@ export default function OrderChat({
           </form>
         )}
       </div>
+
+      {pendingDelete && (
+        <ConfirmDelete
+          text={
+            me === "ADMIN"
+              ? "It disappears from the customer's chat too. They won't be told."
+              : "It will be removed from this chat for everyone."
+          }
+          busy={deleting}
+          onCancel={() => setPendingDelete(null)}
+          onConfirm={() => void confirmDelete()}
+        />
+      )}
     </div>
   );
 }

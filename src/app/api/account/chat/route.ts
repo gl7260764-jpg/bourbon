@@ -9,16 +9,8 @@ import {
   getOrCreateCustomerThread,
   mergeIntoPrimaryThread,
 } from "@/lib/customer-chat";
-import {
-  baseMimeType,
-  CHAT_AUDIO_MIME_TYPES,
-  CHAT_IMAGE_MIME_TYPES,
-  MAX_CHAT_AUDIO_BYTES,
-  MAX_CHAT_IMAGE_BYTES,
-  MAX_VOICE_NOTE_MS,
-  uploadChatAudio,
-  uploadChatImage,
-} from "@/lib/cloudinary";
+import { replyToIdFrom, uploadChatAttachment } from "@/lib/chat-attachments";
+import { messagePreview } from "@/lib/chat-files";
 import { customerChannel, publishChatMessage } from "@/lib/realtime";
 import { maybeAutoReply } from "@/lib/chat-auto-reply";
 import { notifyAsync } from "@/lib/ntfy";
@@ -38,8 +30,8 @@ export const dynamic = "force-dynamic";
  *
  * Replaces the per-order routes as the customer-facing surface: a buyer now
  * has a single thread and names the order in the message when it matters,
- * rather than hunting for the right inbox. Same media rules as before —
- * images and voice notes only, stored as Cloudinary `authenticated` assets.
+ * rather than hunting for the right inbox. Photos, voice notes and documents,
+ * all stored as Cloudinary `authenticated` assets (see chat-attachments).
  */
 async function resolve() {
   const customer = await getCurrentCustomer();
@@ -102,106 +94,40 @@ export async function POST(req: NextRequest) {
      grants access to anything, so an unrecognised value is harmless. */
   const rawContext = String(form.get("contextOrderNumber") ?? "").trim();
   const contextOrderNumber = rawContext ? rawContext.slice(0, 40) : null;
+  const replyToId = replyToIdFrom(form.get("replyToId"));
   const channel = customerChannel(r.customer.id);
   await clearTyping(r.thread.id, "customer");
 
-  if (!hasFile) {
-    const message = await appendMessage({
-      conversationId: r.thread.id,
-      sender: "VISITOR",
-      kind: "TEXT",
-      body,
-      contextOrderNumber,
-    });
-    await publishChatMessage(channel, message);
-    notifyAsync({
-      event: "messages",
-      title: `Message from ${r.customer.fullName || r.customer.email}`,
-      message: body,
-      url: `/admin/chat?c=${r.thread.id}`,
-      priority: 4,
-    });
-    await maybeAutoReply(r.thread.id);
-    return NextResponse.json({ message });
+  let attachment = null;
+  if (hasFile) {
+    const up = await uploadChatAttachment(file, form.get("durationMs"));
+    if (!up.ok) return NextResponse.json({ error: up.error }, { status: up.status });
+    attachment = up.attachment;
   }
 
-  const mime = baseMimeType(file.type);
-  const isImage = CHAT_IMAGE_MIME_TYPES.has(mime);
-  const isAudio = CHAT_AUDIO_MIME_TYPES.has(mime);
-  if (!isImage && !isAudio) {
-    return NextResponse.json(
-      { error: "Only images and voice notes can be attached." },
-      { status: 415 },
-    );
-  }
+  const message = await appendMessage({
+    conversationId: r.thread.id,
+    sender: "VISITOR",
+    kind: attachment?.kind ?? "TEXT",
+    body,
+    contextOrderNumber,
+    replyToId,
+    ...attachment,
+  });
+  await publishChatMessage(channel, message);
 
-  const cap = isAudio ? MAX_CHAT_AUDIO_BYTES : MAX_CHAT_IMAGE_BYTES;
-  if (file.size > cap) {
-    return NextResponse.json(
-      { error: `That file is too large (max ${Math.round(cap / 1024 / 1024)}MB).` },
-      { status: 413 },
-    );
-  }
-
-  try {
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    if (isAudio) {
-      const up = await uploadChatAudio(buffer);
-      // The client's stated duration is a hint; Cloudinary's is authoritative.
-      const clientMs = Number(form.get("durationMs"));
-      const durationMs =
-        up.durationMs ??
-        (Number.isFinite(clientMs) && clientMs > 0
-          ? Math.min(Math.round(clientMs), MAX_VOICE_NOTE_MS)
-          : null);
-      const message = await appendMessage({
-        conversationId: r.thread.id,
-        sender: "VISITOR",
-        kind: "VOICE",
-        body,
-        contextOrderNumber,
-        mediaPublicId: up.publicId,
-        mediaMimeType: mime,
-        mediaDurationMs: durationMs,
-        mediaBytes: up.bytes,
-      });
-      await publishChatMessage(channel, message);
-      notifyAsync({
-        event: "messages",
-        title: `Voice note from ${r.customer.fullName || r.customer.email}`,
-        message: body || "Sent a voice note.",
-        url: `/admin/chat?c=${r.thread.id}`,
-        priority: 4,
-      });
-      return NextResponse.json({ message });
-    }
-
-    const up = await uploadChatImage(buffer);
-    const message = await appendMessage({
-      conversationId: r.thread.id,
-      sender: "VISITOR",
-      kind: "IMAGE",
-      body,
-      contextOrderNumber,
-      mediaPublicId: up.publicId,
-      mediaMimeType: mime,
-      mediaBytes: up.bytes,
-    });
-    await publishChatMessage(channel, message);
-    notifyAsync({
-      event: "messages",
-      title: `Photo from ${r.customer.fullName || r.customer.email}`,
-      message: body || "Sent a photo.",
-      url: `/admin/chat?c=${r.thread.id}`,
-      priority: 4,
-    });
-    return NextResponse.json({ message });
-  } catch (err) {
-    console.error("[account-chat] attachment failed:", err);
-    return NextResponse.json(
-      { error: "Could not upload that attachment. Please try again." },
-      { status: 502 },
-    );
-  }
+  const who = r.customer.fullName || r.customer.email;
+  const noun =
+    attachment?.kind === "VOICE" ? "Voice note" : attachment?.kind === "IMAGE" ? "Photo" : attachment ? "File" : "Message";
+  notifyAsync({
+    event: "messages",
+    title: `${noun} from ${who}`,
+    message: messagePreview({ ...message, mediaMimeType: attachment?.mediaMimeType, mediaFileName: attachment?.mediaFileName }),
+    url: `/admin/chat?c=${r.thread.id}`,
+    priority: 4,
+  });
+  /* The auto-reply answers a customer who wrote in while nobody is around;
+     it has only ever followed a typed message, and still does. */
+  if (!attachment) await maybeAutoReply(r.thread.id);
+  return NextResponse.json({ message });
 }

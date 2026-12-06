@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { messagePreview } from "@/lib/chat-files";
 import { prisma } from "@/lib/prisma";
 import { visitorLabel } from "@/lib/visitor";
 
@@ -25,9 +26,12 @@ export async function GET() {
          city. Still null for a browser that has not identified itself. */
       customer: { select: { email: true, fullName: true } },
       messages: {
+        /* The newest message that still exists — a deleted one must not keep
+           speaking for the thread in the list. */
+        where: { deletedAt: null },
         orderBy: { createdAt: "desc" },
         take: 1,
-        select: { body: true, sender: true },
+        select: { body: true, sender: true, kind: true, mediaMimeType: true, mediaFileName: true },
       },
     },
   });
@@ -52,7 +56,7 @@ export async function GET() {
       lastMessageAt: c.lastMessageAt,
       lastMessageFrom: c.lastMessageFrom,
       adminUnread: c.adminUnread,
-      preview: c.messages[0]?.body ?? "",
+      preview: c.messages[0] ? messagePreview(c.messages[0]) : "",
       location: geo
         ? [geo.city, geo.country].filter(Boolean).join(", ") || null
         : null,

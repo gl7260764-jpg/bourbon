@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DEFAULT_CHAT_GREETING } from "@/lib/chat-constants";
+import { Linkified } from "@/components/chat/MessageContent";
 import {
   DASHBOARD_CHAT_EVENT,
   isDashboardChatOpen,
@@ -710,13 +711,16 @@ function Bubble({
   return (
     <div className={`flex ${isVisitor ? "justify-end" : "justify-start"}`}>
       <div
-        className={`max-w-[80%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
+        className={`max-w-[80%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${
           isVisitor
             ? "rounded-br-sm bg-bourbon-gold text-bourbon-deep"
             : "rounded-bl-sm bg-bourbon-deep text-bourbon-cream"
         }`}
       >
-        {body}
+        <Linkified
+          text={body}
+          linkClassName={isVisitor ? "text-bourbon-deep font-medium" : "text-bourbon-gold hover:text-bourbon-cream"}
+        />
       </div>
     </div>
   );

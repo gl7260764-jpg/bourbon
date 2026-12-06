@@ -1,19 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { MAX_CHAT_MESSAGE_LEN } from "@/lib/chat";
-import { appendMessage, toView } from "@/lib/order-chat";
+import { appendMessage, MESSAGE_SELECT, toView } from "@/lib/order-chat";
+import { replyToIdFrom, uploadChatAttachment, type ChatAttachment } from "@/lib/chat-attachments";
+import { messagePreview } from "@/lib/chat-files";
 import { visitorLabel } from "@/lib/visitor";
 import { customerChannel, publishChatMessage } from "@/lib/realtime";
 import { sendToCustomer } from "@/lib/push";
-import {
-  baseMimeType,
-  CHAT_AUDIO_MIME_TYPES,
-  CHAT_IMAGE_MIME_TYPES,
-  MAX_CHAT_AUDIO_BYTES,
-  MAX_CHAT_IMAGE_BYTES,
-  uploadChatAudio,
-  uploadChatImage,
-} from "@/lib/cloudinary";
 import {
   TYPING_WINDOW_MS,
   clearTyping,
@@ -71,17 +64,10 @@ export async function GET(
       ...(afterDate ? { createdAt: { gt: afterDate } } : {}),
     },
     orderBy: { createdAt: "asc" },
-    select: {
-      id: true, body: true, sender: true, createdAt: true, kind: true,
-      // Attachments are Cloudinary `authenticated` assets, so they are signed
-      // per read rather than stored as a permanent URL.
-      mediaPublicId: true, mediaDurationMs: true, contextOrderNumber: true,
-      // Same reason: an invoice delivered into the thread renders as a card,
-      // and without the relation here it would send fine and never appear.
-      invoice: {
-        select: { invoiceNumber: true, total: true, voidedAt: true, snapshot: true },
-      },
-    },
+    /* The shared select, so whatever the customer's view carries — invoices,
+       documents, the quote a reply answers — the inbox carries too. Media is
+       signed per read in toView, never stored as a permanent URL. */
+    select: MESSAGE_SELECT,
   });
   const messages = rows.map(toView);
 
@@ -129,6 +115,7 @@ export async function PATCH(
 
 interface ReplyBody {
   message?: string;
+  replyToId?: string;
 }
 
 /** Admin sends a reply into the thread. */
@@ -144,6 +131,8 @@ export async function POST(
   const contentType = req.headers.get("content-type") ?? "";
   let message = "";
   let file: File | null = null;
+  let durationMs: unknown = null;
+  let replyToId: string | null = null;
 
   if (contentType.includes("multipart/form-data")) {
     const form = await req.formData().catch(() => null);
@@ -151,6 +140,8 @@ export async function POST(
     message = String(form.get("message") ?? "").trim();
     const f = form.get("file");
     if (f instanceof File && f.size > 0) file = f;
+    durationMs = form.get("durationMs");
+    replyToId = replyToIdFrom(form.get("replyToId"));
   } else {
     let body: ReplyBody;
     try {
@@ -159,6 +150,7 @@ export async function POST(
       return NextResponse.json({ error: "Invalid JSON." }, { status: 400 });
     }
     message = body.message?.trim() ?? "";
+    replyToId = replyToIdFrom(body.replyToId);
   }
 
   if (!message && !file) {
@@ -183,52 +175,20 @@ export async function POST(
      unread counters inside one transaction. Writing the message by hand here
      bumped nothing on the customer's side, so a reply sent from this inbox
      never lit their badge. */
-  let created;
+  let attachment: ChatAttachment | null = null;
   if (file) {
-    const mime = baseMimeType(file.type);
-    const isImage = CHAT_IMAGE_MIME_TYPES.has(mime);
-    const isAudio = CHAT_AUDIO_MIME_TYPES.has(mime);
-    if (!isImage && !isAudio) {
-      return NextResponse.json(
-        { error: "Only images and voice notes can be attached." },
-        { status: 415 },
-      );
-    }
-    const cap = isAudio ? MAX_CHAT_AUDIO_BYTES : MAX_CHAT_IMAGE_BYTES;
-    if (file.size > cap) {
-      return NextResponse.json(
-        { error: `That file is too large (max ${Math.round(cap / 1024 / 1024)}MB).` },
-        { status: 413 },
-      );
-    }
-    try {
-      const buffer = Buffer.from(await file.arrayBuffer());
-      const up = isAudio ? await uploadChatAudio(buffer) : await uploadChatImage(buffer);
-      created = await appendMessage({
-        conversationId: id,
-        sender: "ADMIN",
-        kind: isAudio ? "VOICE" : "IMAGE",
-        body: message,
-        mediaPublicId: up.publicId,
-        mediaMimeType: mime,
-        mediaDurationMs: "durationMs" in up ? up.durationMs : null,
-        mediaBytes: up.bytes,
-      });
-    } catch (err) {
-      console.error("[admin chat] attachment failed:", err);
-      return NextResponse.json(
-        { error: "Could not upload that attachment. Please try again." },
-        { status: 502 },
-      );
-    }
-  } else {
-    created = await appendMessage({
-      conversationId: id,
-      sender: "ADMIN",
-      kind: "TEXT",
-      body: message,
-    });
+    const up = await uploadChatAttachment(file, durationMs);
+    if (!up.ok) return NextResponse.json({ error: up.error }, { status: up.status });
+    attachment = up.attachment;
   }
+  const created = await appendMessage({
+    conversationId: id,
+    sender: "ADMIN",
+    kind: attachment?.kind ?? "TEXT",
+    body: message,
+    replyToId,
+    ...attachment,
+  });
 
   // The admin has clearly read the thread they just replied in.
   await prisma.conversation.update({ where: { id }, data: { adminUnread: 0 } });
@@ -237,13 +197,12 @@ export async function POST(
   /* Neither of these may fail the reply — the message is already written and
      the dashboard polls regardless. */
   if (convo.customerId) {
-    const preview = message
-      ? message.length > 90
-        ? `${message.slice(0, 90)}…`
-        : message
-      : file
-        ? "Sent you an attachment."
-        : "";
+    const line = messagePreview({
+      ...created,
+      mediaMimeType: attachment?.mediaMimeType,
+      mediaFileName: attachment?.mediaFileName,
+    });
+    const preview = line.length > 90 ? `${line.slice(0, 90)}…` : line;
     try {
       await publishChatMessage(customerChannel(convo.customerId), created);
     } catch (err) {
