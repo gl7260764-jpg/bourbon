@@ -159,10 +159,10 @@ export default function ContactPage() {
             {/* tel: keeps the digits only — a formatted href fails to dial on
                 some Android handsets. The visible text stays readable. */}
             <a
-              href="tel:+19203181390"
+              href="tel:+12706812429"
               className="text-bourbon-deep font-semibold hover:text-bourbon-gold transition-colors"
             >
-              (920) 318-1390
+              (270) 681-2429
             </a>
             <p className="text-bourbon-stone text-xs mt-1">
               During the hours below. Outside them, email reaches us faster.
