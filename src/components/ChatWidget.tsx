@@ -185,7 +185,7 @@ export default function ChatWidget() {
   // Fetch the admin-customizable greeting once on mount.
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/chat/greeting", { cache: "no-store" })
+    fetch("/api/chat/greeting")
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { greeting?: string } | null) => {
         if (!cancelled && data?.greeting) setGreeting(data.greeting);

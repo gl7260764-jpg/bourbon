@@ -18,8 +18,11 @@ const MAX_SESSION_MS = 4 * 60 * 60 * 1000; // 4 hours across a whole visit
 // Periodic top-up. Browsers — iOS Safari especially — can discard a tab
 // without ever firing pagehide, so relying purely on unload loses the tail of
 // long visits. Sends are monotonic totals and no-op when nothing new was
-// banked, so a hidden or idle tab costs nothing.
-const HEARTBEAT_MS = 60 * 1000;
+// banked, so a hidden or idle tab costs nothing. Three minutes, not one: each
+// send starts a server function, and Vercel's free plan meters their CPU. A
+// tab that is hidden or closed normally still flushes at once, so this only
+// bounds what a discarded tab can lose.
+const HEARTBEAT_MS = 3 * 60 * 1000;
 
 // sessionStorage, not localStorage: a visit should die with the tab and must
 // never be shared between two tabs browsing at once.

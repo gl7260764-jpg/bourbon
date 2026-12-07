@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * Unread replies waiting for the signed-in customer. Drives the badge on the
- * navbar account icon and the dashboard tab. Returns 0 rather than 401 when
- * signed out, so the navbar can poll unconditionally without branching on auth.
+ * navbar account icon and the dashboard tab. Signed out, it answers 0 with
+ * `signedIn: false`, and the navbar stops asking until the visitor reaches an
+ * account page.
  *
  * Doubles as the customer's presence heartbeat: callers only poll this while
  * their tab is visible, so a hit here means someone is actually at the screen.
@@ -18,7 +19,10 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const customer = await getCurrentCustomer().catch(() => null);
-  if (!customer) return NextResponse.json({ unread: 0 });
+  if (!customer) return NextResponse.json({ unread: 0, signedIn: false });
   await touchCustomerPresence(customer.id);
-  return NextResponse.json({ unread: await customerUnreadCount(customer.id) });
+  return NextResponse.json({
+    unread: await customerUnreadCount(customer.id),
+    signedIn: true,
+  });
 }

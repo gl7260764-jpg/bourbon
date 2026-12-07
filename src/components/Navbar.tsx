@@ -17,13 +17,20 @@ const navLinks = [
   { name: "Contact", href: "/contact" },
 ];
 
+/* Set once the server says this browser isn't signed in. Most shoppers never
+   are, and polling for a badge they cannot have was a server call every 20
+   seconds from every open page — a large share of the Vercel CPU budget. Kept
+   at module scope so it survives navigation; cleared on the account pages,
+   which is where anyone signs in (checkout's sign-in lands there too). */
+let knownSignedOut = false;
+
 export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   /* Unread replies from us. Polled rather than pushed: the navbar is on every
-     page and a socket per page load is far more than a badge is worth. The
-     endpoint answers 0 when signed out, so this needs no auth branch. */
+     page and a socket per page load is far more than a badge is worth. Only
+     while signed in — see knownSignedOut. */
   const [unread, setUnread] = useState(0);
   const { totalItems, toggleCart } = useCart();
   const pathname = usePathname();
@@ -42,15 +49,17 @@ export default function Navbar() {
 
   useEffect(() => {
     let cancelled = false;
+    if (pathname?.startsWith("/account")) knownSignedOut = false;
     const load = async () => {
       /* Hidden tab: skip. Beyond saving the query, this endpoint doubles as
          the presence heartbeat the operator reads as "Customer online", and a
          tab left open behind a laptop lid is not someone at the screen. */
-      if (document.visibilityState === "hidden") return;
+      if (document.visibilityState === "hidden" || knownSignedOut) return;
       try {
         const res = await fetch("/api/account/unread", { cache: "no-store" });
         if (!res.ok) return;
-        const data = (await res.json()) as { unread?: number };
+        const data = (await res.json()) as { unread?: number; signedIn?: boolean };
+        if (data.signedIn === false) knownSignedOut = true;
         if (cancelled) return;
         const n = Number(data.unread) || 0;
         setUnread(n);
