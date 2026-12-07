@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Playfair_Display, Inter } from "next/font/google";
 import SiteChrome from "@/components/SiteChrome";
 import InstallPrompt from "@/components/InstallPrompt";
+import AppInstallReporter from "@/components/AppInstallReporter";
 import { DISTILLERY } from "@/lib/locations";
 import { SOCIAL_PROFILES } from "@/lib/social";
 import "./globals.css";
@@ -162,6 +163,7 @@ export default function RootLayout({
         />
         <SiteChrome>{children}</SiteChrome>
         <InstallPrompt />
+        <AppInstallReporter />
       </body>
     </html>
   );

@@ -9,6 +9,7 @@ import { notifyAsync } from "@/lib/ntfy";
 import { signInLinkUrl } from "@/lib/emails/signInLinkEmail";
 import { prisma } from "@/lib/prisma";
 import { createSession, findOrCreateCustomer } from "@/lib/customer-auth";
+import { linkAppInstallToCustomer } from "@/lib/app-installs";
 import { getAuthMode } from "@/lib/settings";
 import { openOrderChat } from "@/lib/order-chat-opener";
 import { sendEmail } from "@/lib/mailer";
@@ -474,6 +475,10 @@ export async function POST(req: NextRequest) {
        stricter modes would hand a stranger the account's past orders. */
     let signedIn = false;
     if (customerId) {
+      /* Ordering from the installed app names its owner on the admin's App
+         installs list, signed in or not — the order already carries the same
+         typed email, so the list learns nothing the orders page doesn't. */
+      await linkAppInstallToCustomer(customerId);
       try {
         const mode = await getAuthMode();
         if (mode === "EMAIL_ONLY") {

@@ -65,6 +65,12 @@ const NAV = [
       "M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-5.13a4 4 0 11-8 0 4 4 0 018 0zm6 0a4 4 0 11-8 0 4 4 0 018 0z",
   },
   {
+    href: "/admin/app-installs",
+    label: "App installs",
+    iconPath:
+      "M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z",
+  },
+  {
     href: "/admin/campaigns",
     label: "Campaigns",
     iconPath:

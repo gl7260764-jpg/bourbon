@@ -306,6 +306,7 @@ model Order {
   // --- Follow-ups --------------------------------------------------------
   /**
    * /**
+   * /**
    * How many follow-up emails this order has had, and when the last one went.
    * Denormalised from OrderFollowUp on purpose: the queue's whole job is to
    * find orders that have had fewer than N nudges and none in the last week,
@@ -832,8 +833,42 @@ model Customer {
   sessions          CustomerSession[]
   conversations     Conversation[]
   pushSubscriptions PushSubscription[]
+  appInstalls       AppInstall[]
 
   @@index([createdAt])
+}
+
+/// A device that opened the store as an installed app (home screen, dock).
+/// Counted when the app actually runs, not when Install is tapped: iPhones
+/// never report the tap, so running as the app is the one signal every
+/// platform gives. Shown at /admin/app-installs.
+model AppInstall {
+  /// Also the value of the `bol_app` cookie on that device, so later opens
+  /// and a later sign-in find this row again.
+  id           String   @id
+  platform     String // "iPhone", "Android", "Mac"…
+  /// From the request's geo headers when the row was made, so an install
+  /// nobody has signed into yet still says roughly where it is.
+  city         String?
+  region       String?
+  countryCode  String?
+  installedAt  DateTime @default(now())
+  lastOpenedAt DateTime @default(now())
+
+  /// Who it belongs to, once known: whoever signs in or orders on that device.
+  /// An iPhone's installed app keeps its own cookies apart from Safari's, so
+  /// a fresh iPhone install starts unknown even for a signed-in customer.
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// The same device's analytics visitor, for its journey and any email it
+  /// gave the newsletter.
+  visitorId  String?
+  visitor    Visitor?  @relation(fields: [visitorId], references: [id], onDelete: SetNull)
+
+  @@index([installedAt])
+  @@index([lastOpenedAt])
+  @@index([customerId])
+  @@index([visitorId])
 }
 
 // Opaque server-side sessions. The cookie carries only a random token, so a
@@ -873,6 +908,7 @@ model Visitor {
   pageViews   PageView[]
   sessions    VisitSession[]
   subscribers Subscriber[]
+  appInstalls AppInstall[]
 
   @@index([firstSeenAt])
   @@index([lastSeenAt])

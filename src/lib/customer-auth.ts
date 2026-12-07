@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { linkAppInstallToCustomer } from "@/lib/app-installs";
 
 export const CUSTOMER_COOKIE = "bol_customer";
 const SESSION_DAYS = 30;
@@ -82,6 +83,9 @@ export async function createSession(customerId: string): Promise<string> {
     path: "/",
     expires: expiresAt,
   });
+
+  // Signing in on an installed app is what tells the admin whose it is.
+  await linkAppInstallToCustomer(customerId);
 
   return token;
 }

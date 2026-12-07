@@ -56,6 +56,40 @@ export function detectPlatform(): Platform {
   return "desktop-bookmark";
 }
 
+/* What the installed app is running on, for the admin's App installs list.
+   Named for the device a person would recognise, not the browser: "iPhone",
+   not "ios-safari". The server accepts only these. */
+export const APP_DEVICES = [
+  "iPhone",
+  "iPad",
+  "Android",
+  "Mac",
+  "Windows",
+  "Chromebook",
+  "Linux",
+  "Other",
+] as const;
+export type AppDevice = (typeof APP_DEVICES)[number];
+
+export function isAppDevice(value: unknown): value is AppDevice {
+  return typeof value === "string" && (APP_DEVICES as readonly string[]).includes(value);
+}
+
+export function appDevice(): AppDevice {
+  const ua = window.navigator.userAgent;
+  if (/iPhone|iPod/i.test(ua)) return "iPhone";
+  /* Same iPadOS tell as detectPlatform: a "Macintosh" with touch points. */
+  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && window.navigator.maxTouchPoints > 1)) {
+    return "iPad";
+  }
+  if (/android/i.test(ua)) return "Android";
+  if (/CrOS/i.test(ua)) return "Chromebook";
+  if (/Macintosh|Mac OS X/i.test(ua)) return "Mac";
+  if (/Windows/i.test(ua)) return "Windows";
+  if (/Linux/i.test(ua)) return "Linux";
+  return "Other";
+}
+
 /* True only while the page is *running* as the installed app. */
 export function isStandalone(): boolean {
   if (typeof window === "undefined") return false;
