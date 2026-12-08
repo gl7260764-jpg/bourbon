@@ -9,6 +9,9 @@ import SettlementPanel, { type SettlementData } from "./SettlementPanel";
 import PaymentDetailsPanel, { type PaymentDetailsData } from "./PaymentDetailsPanel";
 import OrderChatPanel from "./OrderChatPanel";
 import InvoicePanel, { type InvoicePanelData } from "./InvoicePanel";
+import EditOrderPanel, { type CatalogueBottle, type EditOrderData } from "./EditOrderPanel";
+import { orderIsEditable } from "@/lib/order-edit";
+import { ageLabel } from "@/lib/product-format";
 import { snapshotOf } from "@/lib/invoice";
 import DiscountLabel from "@/components/DiscountLabel";
 import {
@@ -119,6 +122,62 @@ export default async function AdminOrderDetailPage({
   const hasMysteryBox = addOns.some((a) => a.id === "mystery-box");
 
   const actions = actionsFor(order.status);
+
+  /* The editor needs the catalogue to add bottles from; only an order that can
+     still be edited pays for loading it. */
+  const editable = orderIsEditable(order);
+  const catalogue: CatalogueBottle[] = editable
+    ? (
+        await prisma.product.findMany({
+          where: { availability: { not: "ARCHIVED" } },
+          orderBy: { name: "asc" },
+          select: {
+            id: true,
+            name: true,
+            bottlePrice: true,
+            casePrice: true,
+            bottlesPerCase: true,
+            ageYears: true,
+            availability: true,
+            images: { orderBy: { sortOrder: "asc" }, take: 1, select: { url: true } },
+          },
+        })
+      ).map((p) => ({
+        id: p.id,
+        name: p.name,
+        image: p.images[0]?.url ?? "",
+        ageLabel: ageLabel(p.ageYears),
+        bottlePrice: Number(p.bottlePrice),
+        casePrice: p.casePrice !== null ? Number(p.casePrice) : null,
+        bottlesPerCase: p.bottlesPerCase,
+        soldOut: p.availability === "SOLD_OUT",
+      }))
+    : [];
+  const editData: EditOrderData = {
+    orderId: order.id,
+    email: order.email,
+    editable,
+    items: order.items.map((it) => ({
+      id: it.id,
+      productId: it.productId,
+      name: it.productName,
+      image: it.productImage,
+      ageLabel: it.ageLabel,
+      unitPrice: Number(it.unitPrice),
+      quantity: it.quantity,
+      isCase: it.isCase,
+    })),
+    shipping: isExpress ? "express" : "standard",
+    mysteryBox: order.mysteryBoxPrice !== null,
+    giftNote: order.giftNotePrice !== null,
+    giftNoteMessage: order.giftNoteMessage ?? "",
+    subscriber: order.subscriberDiscountEmail !== null,
+    appInstall: order.appInstallDiscountEmail !== null,
+    paymentRate: Number(order.discountRate),
+    paymentLabel: order.paymentLabel,
+    hasPaymentDetails: order.paymentDetailsBody !== null,
+    total,
+  };
 
   /* Unread badge for the chat panel. A separate cheap lookup rather than an
      include on the order query, so orders that have never been messaged about
@@ -359,7 +418,12 @@ export default async function AdminOrderDetailPage({
                 information, plus the controls to actually confirm the money. */}
             <PaymentDetailsPanel data={paymentDetails} />
 
-            <InvoicePanel data={invoicePanel} />
+            <InvoicePanel
+              /* It keeps its rows in state, so it remounts when an edit voids
+                 one invoice and issues another. */
+              key={invoiceRows.map((i) => `${i.id}:${i.voidedAt ? 1 : 0}`).join(",")}
+              data={invoicePanel}
+            />
 
             <OrderChatPanel
               orderNumber={order.orderNumber}
@@ -396,15 +460,23 @@ export default async function AdminOrderDetailPage({
                     discount for {order.email}.
                   </p>
                 )}
+                {/* Cancelled before payment: order-cancel.ts released them. */}
+                {order.status === "CANCELLED" &&
+                  !order.subscriberDiscountEmail &&
+                  !order.appInstallDiscountEmail &&
+                  (Number(order.subscriberDiscount) > 0 ||
+                    Number(order.appInstallDiscount) > 0) && (
+                    <p className="text-bourbon-stone/80 text-xs mt-3">
+                      Cancelled before payment, so the one-time discount went
+                      back to {order.email} for their next order.
+                    </p>
+                  )}
               </section>
             )}
           </div>
 
-          {/* Items */}
-          <section className="bg-white border border-bourbon-deep/10 overflow-hidden">
-            <h2 className="px-5 py-4 border-b border-bourbon-deep/10 font-[family-name:var(--font-playfair)] text-lg font-bold text-bourbon-deep">
-              Items
-            </h2>
+          {/* Items, editable while the order is unpaid */}
+          <EditOrderPanel data={editData} catalogue={catalogue}>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead className="bg-bourbon-deep/5 border-b border-bourbon-deep/10 text-left text-[10px] tracking-widest uppercase text-bourbon-stone">
@@ -461,7 +533,7 @@ export default async function AdminOrderDetailPage({
                 </tbody>
               </table>
             </div>
-          </section>
+          </EditOrderPanel>
 
           {/* Notes */}
           <section className="bg-white border border-bourbon-deep/10 p-5 sm:p-6">

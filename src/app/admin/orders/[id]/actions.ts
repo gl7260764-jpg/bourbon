@@ -8,6 +8,8 @@ import { notifyPaymentDetailsIssued } from "@/lib/emails/paymentDetailsEmail";
 import { issueLoginLink } from "@/lib/login-link";
 import { signInLinkUrl } from "@/lib/emails/signInLinkEmail";
 import { sendToCustomer } from "@/lib/push";
+import { cancelOrder } from "@/lib/order-cancel";
+import { editOrder, type OrderEditInput, type OrderEditResult } from "@/lib/order-edit";
 
 // Reached only from /admin/orders/*, covered by the middleware guard
 // (src/middleware.ts matcher: /admin/:path*).
@@ -42,7 +44,7 @@ export async function updateOrderStatus(
 
   const existing = await prisma.order.findUnique({
     where: { id },
-    select: { status: true },
+    select: { status: true, settlementState: true },
   });
   if (!existing) return { ok: false, error: "Order not found." };
 
@@ -60,7 +62,13 @@ export async function updateOrderStatus(
     };
   }
 
-  await prisma.order.update({ where: { id }, data: { status } });
+  if (status === OrderStatus.CANCELLED) {
+    // An unpaid order hands its one-time discounts back — see order-cancel.ts.
+    const r = await cancelOrder(id, existing);
+    if (!r.ok) return { ok: false, error: r.error };
+  } else {
+    await prisma.order.update({ where: { id }, data: { status } });
+  }
   revalidateOrder(id);
   return { ok: true };
 }
@@ -284,4 +292,26 @@ export async function issuePaymentDetails(
 
   revalidateOrder(id);
   return { ok: true };
+}
+
+// --- Editing ----------------------------------------------------------------
+
+/**
+ * Change an unpaid order's lines, shipping and add-ons, re-price it the way
+ * checkout does, then void the old invoice and issue and send a new one. The
+ * rules live in order-edit.ts.
+ */
+export async function saveOrderEdit(
+  id: string,
+  input: OrderEditInput,
+): Promise<OrderEditResult> {
+  if (!id) return { ok: false, error: "Missing order id." };
+  try {
+    const result = await editOrder(id, input, OPERATOR);
+    revalidateOrder(id);
+    return result;
+  } catch (err) {
+    console.error("[saveOrderEdit] failed:", err);
+    return { ok: false, error: "Saving the order failed. Nothing was changed — try again." };
+  }
 }

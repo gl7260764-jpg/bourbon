@@ -8,6 +8,7 @@ import OrderChat from "@/components/OrderChat";
 import EnablePushDialog from "@/components/EnablePushDialog";
 import PushSettingRow from "@/components/PushSettingRow";
 import PaymentProofUpload from "@/app/checkout/confirmation/PaymentProofUpload";
+import CancelOrderButton from "./CancelOrderButton";
 import { updateAccountDetails } from "./actions";
 import { setDashboardChatOpen } from "@/lib/dashboard-chat-signal";
 import {
@@ -38,6 +39,10 @@ export interface AccountOrder {
   /** Pending AND details issued — see page.tsx for why both are required. */
   canUploadProof: boolean;
   hasProof: boolean;
+  /** Pending and no receipt sent yet — the customer may cancel it themselves. */
+  canCancel: boolean;
+  /** It used a one-time discount, which cancelling gives back. */
+  hasOneTimeDiscount: boolean;
   /* Invoices issued for this order, newest first. Voided ones are filtered out
      server-side — a customer has no use for a document we have withdrawn. */
   invoices: { number: string; total: number; issuedAt: string; status: string }[];
@@ -698,6 +703,15 @@ export default function AccountClient({
                             Nothing to do here — this order is{" "}
                             {o.statusLabel.toLowerCase()}.
                           </p>
+                        )}
+
+                        {o.canCancel && (
+                          <div className="mt-5">
+                            <CancelOrderButton
+                              orderNumber={o.orderNumber}
+                              hasDiscount={o.hasOneTimeDiscount}
+                            />
+                          </div>
                         )}
 
                         {/* Chat moved to one thread per customer, so this

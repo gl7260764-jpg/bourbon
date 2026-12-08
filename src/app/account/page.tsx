@@ -4,6 +4,7 @@ import { getCurrentCustomer } from "@/lib/customer-auth";
 import { customerUnreadCount, mergeIntoPrimaryThread } from "@/lib/customer-chat";
 import { customerChannel } from "@/lib/realtime";
 import { getOrderWelcome } from "@/lib/order-welcome";
+import { customerCanCancel } from "@/lib/order-cancel";
 import {
   ORDER_STATUS_BADGE,
   ORDER_STATUS_LABEL,
@@ -98,6 +99,9 @@ export default async function AccountPage({
     canUploadProof:
       o.status === "PENDING" && o.paymentDetailsIssuedAt !== null,
     hasProof: o.paymentProofPublicId !== null,
+    canCancel: customerCanCancel(o),
+    hasOneTimeDiscount:
+      o.subscriberDiscountEmail !== null || o.appInstallDiscountEmail !== null,
     invoices: invoicesByOrder.get(o.id) ?? [],
   }));
 
