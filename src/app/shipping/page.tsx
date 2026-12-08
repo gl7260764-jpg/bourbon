@@ -102,8 +102,9 @@ export default function ShippingPage() {
             </p>
             <p className="text-bourbon-stone text-sm sm:text-base leading-relaxed">
               <strong className="text-bourbon-deep">Need it sooner?</strong>{" "}
-              Choose {SHIPPING_CHOICES.express.short} at checkout: a flat $
-              {EXPRESS_SHIPPING_COST} on any order, in place of{" "}
+              Choose {SHIPPING_CHOICES.express.short} at checkout and it is
+              delivered within 24–48 hours: a flat ${EXPRESS_SHIPPING_COST} on
+              any order, in place of{" "}
               {SHIPPING_CHOICES.standard.short.toLowerCase()} shipping.
             </p>
           </div>

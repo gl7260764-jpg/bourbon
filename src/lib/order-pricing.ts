@@ -182,8 +182,8 @@ export type ShippingChoice = "standard" | "express";
  * checkout, confirmation, emails, invoice and the admin order page. Regular is
  * ShippingMethod.STANDARD, Express is ShippingMethod.EXPRESS.
  *
- * Regular's transit time matches the /shipping page. Express has no promised
- * day count yet — add one here once the carrier service is settled.
+ * Regular's transit time matches the /shipping page. Express is delivered
+ * within 24–48 hours, as the owner set it.
  */
 export const SHIPPING_CHOICES: Record<
   ShippingChoice,
@@ -197,7 +197,7 @@ export const SHIPPING_CHOICES: Record<
   express: {
     label: "Express shipping",
     short: "Express",
-    detail: "Faster, expedited delivery",
+    detail: "Delivered within 24–48 hours",
   },
 };
 
