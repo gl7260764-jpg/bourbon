@@ -16,9 +16,12 @@ export const dynamic = "force-dynamic";
  * The store just launched as the installed app on this device. Sent once per
  * launch by AppInstallReporter.
  *
- * Nothing here can be proven — any browser can post this — and nothing needs
- * to be: it earns no discount and unlocks nothing. It only puts a row on the
- * admin's App installs list.
+ * Nothing here can be proven — any browser can post this. It puts a row on the
+ * admin's App installs list, and that row now earns its owner the one-time
+ * app install discount at checkout (see discount-eligibility.ts). A forged
+ * post can therefore win someone that discount once per email address — the
+ * same exposure as any first-order offer, and accepted as the price of
+ * rewarding installs at all, since no platform lets a web page prove it.
  *
  * It never sets the visitor cookie. Analytics mints that on the same first
  * page, and two routes minting it at once would split one device into two

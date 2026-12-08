@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { OrderStatus, PaymentMethod, ShippingMethod } from "@prisma/client";
+import { OrderStatus, PaymentMethod } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { signedProofUrl } from "@/lib/cloudinary";
 import { updateOrderNotes, updateOrderStatus } from "./actions";
@@ -10,6 +10,12 @@ import PaymentDetailsPanel, { type PaymentDetailsData } from "./PaymentDetailsPa
 import OrderChatPanel from "./OrderChatPanel";
 import InvoicePanel, { type InvoicePanelData } from "./InvoicePanel";
 import { snapshotOf } from "@/lib/invoice";
+import DiscountLabel from "@/components/DiscountLabel";
+import {
+  SHIPPING_LABELS,
+  orderAddOnLines,
+  orderDiscountLines,
+} from "@/lib/order-snapshot";
 import {
   actionsFor,
   ORDER_STATUS_BADGE,
@@ -28,16 +34,6 @@ const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   ZELLE: "Zelle",
   CASH_APP: "Cash App",
   OTHER: "Other",
-};
-
-const SHIPPING_LABEL: Record<ShippingMethod, { label: string; detail: string }> = {
-  STANDARD: { label: "Standard Ground", detail: "5–7 business days · USPS" },
-  EXPRESS: { label: "Express", detail: "2–3 business days · UPS" },
-  OVERNIGHT: { label: "Overnight", detail: "Next business day · FedEx" },
-  WHITE_GLOVE: {
-    label: "White Glove International",
-    detail: "Signature, climate-controlled · 7–14 days · DHL Express",
-  },
 };
 
 function buttonClass(variant: StatusAction["variant"]) {
@@ -111,13 +107,16 @@ export default async function AdminOrderDetailPage({
 
   const saveNotes = updateOrderNotes.bind(null, id);
 
-  const ship = SHIPPING_LABEL[order.shippingMethod];
+  // Same names the customer saw at checkout and on their receipt.
+  const ship = SHIPPING_LABELS[order.shippingMethod];
+  const isExpress = order.shippingMethod === "EXPRESS";
   const subtotal = Number(order.subtotal);
-  const discount = Number(order.discount);
   const shippingCost = Number(order.shippingCost);
   const tax = Number(order.tax);
   const total = Number(order.total);
-  const discountRate = Number(order.discountRate);
+  const discountLines = orderDiscountLines(order);
+  const addOns = orderAddOnLines(order);
+  const hasMysteryBox = addOns.some((a) => a.id === "mystery-box");
 
   const actions = actionsFor(order.status);
 
@@ -220,6 +219,53 @@ export default async function AdminOrderDetailPage({
         )}
       </header>
 
+      {/* What to do beyond the bottles. Above everything else on purpose:
+          whoever packs the order must not have to scroll to find out that a
+          box goes in, a card needs writing, or it ships Express. */}
+      {(hasMysteryBox || order.giftNoteMessage !== null || isExpress) && (
+        <section
+          aria-labelledby="packing-extras"
+          className="mb-6 border-2 border-bourbon-gold bg-bourbon-warm p-5 sm:p-6"
+        >
+          <h2
+            id="packing-extras"
+            className="text-bourbon-deep text-xs font-bold tracking-[0.2em] uppercase mb-3"
+          >
+            Packing extras
+          </h2>
+          <ul className="space-y-2 text-bourbon-deep text-base">
+            {isExpress && (
+              <li className="flex items-start gap-2">
+                <span aria-hidden className="mt-2 w-2 h-2 shrink-0 bg-bourbon-gold" />
+                <span>
+                  <strong>{ship.label}</strong> — the customer paid for faster
+                  delivery. Ship this one first.
+                </span>
+              </li>
+            )}
+            {hasMysteryBox && (
+              <li className="flex items-start gap-2">
+                <span aria-hidden className="mt-2 w-2 h-2 shrink-0 bg-bourbon-gold" />
+                <span>
+                  <strong>Mystery Box</strong> — add one to this order.
+                </span>
+              </li>
+            )}
+            {order.giftNoteMessage !== null && (
+              <li className="flex items-start gap-2">
+                <span aria-hidden className="mt-2 w-2 h-2 shrink-0 bg-bourbon-gold" />
+                <span className="flex-1 min-w-0">
+                  <strong>Gift note</strong> — write this on the card:
+                  <span className="mt-2 block bg-white border border-bourbon-deep/15 px-4 py-3 font-[family-name:var(--font-playfair)] text-lg leading-relaxed whitespace-pre-wrap break-words">
+                    {order.giftNoteMessage}
+                  </span>
+                </span>
+              </li>
+            )}
+          </ul>
+        </section>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6">
         <div className="space-y-6">
           {/* Customer + shipping */}
@@ -287,24 +333,27 @@ export default async function AdminOrderDetailPage({
               </p>
             </section>
 
-            {/* Shipping stopped being customer-selectable and is now always
-                free, so this only shows for orders that actually carried a
-                method and a charge. */}
-            {shippingCost > 0 && (
-              <section className="bg-white border border-bourbon-deep/10 p-5">
-                <h2 className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-3">
-                  Shipping method
-                </h2>
-                <p className="text-bourbon-deep font-semibold">{ship.label}</p>
-                <p className="text-bourbon-stone text-sm mt-1">{ship.detail}</p>
-                <p className="text-bourbon-stone text-sm mt-3">
-                  Cost:{" "}
-                  <span className="text-bourbon-deep font-semibold">
-                    ${shippingCost.toFixed(2)}
+            {/* The customer picks Regular or Express at checkout. */}
+            <section className="bg-white border border-bourbon-deep/10 p-5">
+              <h2 className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-3">
+                Shipping method
+              </h2>
+              <p className="text-bourbon-deep font-semibold">
+                {ship.label}
+                {isExpress && (
+                  <span className="ml-2 px-2 py-0.5 bg-bourbon-gold text-bourbon-deep text-[10px] font-bold tracking-widest uppercase align-middle">
+                    Express
                   </span>
-                </p>
-              </section>
-            )}
+                )}
+              </p>
+              <p className="text-bourbon-stone text-sm mt-1">{ship.detail}</p>
+              <p className="text-bourbon-stone text-sm mt-3">
+                Cost:{" "}
+                <span className="text-bourbon-deep font-semibold">
+                  {shippingCost > 0 ? `$${shippingCost.toFixed(2)}` : "Free"}
+                </span>
+              </p>
+            </section>
 
             {/* Settlement replaces the old read-only payment card: same
                 information, plus the controls to actually confirm the money. */}
@@ -319,17 +368,34 @@ export default async function AdminOrderDetailPage({
 
             <SettlementPanel data={settlement} />
 
-            {discountRate > 0 && (
+            {discountLines.length > 0 && (
               <section className="bg-white border border-bourbon-deep/10 p-5">
                 <h2 className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-3">
-                  Discount
+                  Discounts applied
                 </h2>
-                <p className="text-bourbon-stone text-sm">
-                  Applied:{" "}
-                  <span className="text-bourbon-gold font-semibold">
-                    {Math.round(discountRate * 100)}%
-                  </span>
-                </p>
+                <ul className="space-y-1.5 text-sm">
+                  {discountLines.map((l) => (
+                    <li key={l.kind} className="flex items-baseline justify-between gap-3">
+                      <span className="text-bourbon-stone"><DiscountLabel label={l.label} /></span>
+                      <span className="text-bourbon-gold font-semibold whitespace-nowrap">
+                        −${l.amount.toFixed(2)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {/* Spent by this order: the same email will not get them again. */}
+                {(order.subscriberDiscountEmail || order.appInstallDiscountEmail) && (
+                  <p className="text-bourbon-stone/80 text-xs mt-3">
+                    This order used the one-time{" "}
+                    {[
+                      order.subscriberDiscountEmail ? "subscriber" : null,
+                      order.appInstallDiscountEmail ? "app install" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" and ")}{" "}
+                    discount for {order.email}.
+                  </p>
+                )}
               </section>
             )}
           </div>
@@ -429,23 +495,33 @@ export default async function AdminOrderDetailPage({
 
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between text-bourbon-stone">
-                <span>Subtotal</span>
+                <span>Subtotal (bottles)</span>
                 <span className="text-bourbon-deep">${subtotal.toFixed(2)}</span>
               </div>
-              {discount > 0 && (
-                <div className="flex items-center justify-between text-bourbon-gold font-semibold">
-                  <span>Discount</span>
-                  <span>−${discount.toFixed(2)}</span>
+              {discountLines.map((l) => (
+                <div
+                  key={l.kind}
+                  className="flex items-baseline justify-between gap-3 text-bourbon-gold font-semibold"
+                >
+                  <span><DiscountLabel label={l.label} /></span>
+                  <span className="whitespace-nowrap">−${l.amount.toFixed(2)}</span>
                 </div>
-              )}
-              {shippingCost > 0 && (
-                <div className="flex items-center justify-between text-bourbon-stone">
-                  <span>Shipping</span>
-                  <span className="text-bourbon-deep">
-                    ${shippingCost.toFixed(2)}
-                  </span>
+              ))}
+              <div className="flex items-center justify-between text-bourbon-stone">
+                <span>{ship.label}</span>
+                <span className="text-bourbon-deep">
+                  {shippingCost > 0 ? `$${shippingCost.toFixed(2)}` : "Free"}
+                </span>
+              </div>
+              {addOns.map((a) => (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between text-bourbon-stone"
+                >
+                  <span>{a.label}</span>
+                  <span className="text-bourbon-deep">${a.price.toFixed(2)}</span>
                 </div>
-              )}
+              ))}
               <div className="flex items-center justify-between text-bourbon-stone">
                 <span>Tax</span>
                 <span className="text-bourbon-deep">${tax.toFixed(2)}</span>

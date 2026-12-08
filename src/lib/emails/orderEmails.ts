@@ -1,3 +1,5 @@
+import { ADD_ONS, SHIPPING_CHOICES } from "@/lib/order-pricing";
+
 const COLORS = {
   deep: "#0C0A09",
   dark: "#1C1917",
@@ -55,8 +57,8 @@ export interface OrderEmailData {
     postal: string;
     country: string;
   };
-  /** Omitted since shipping stopped being customer-selectable. Retained
-   *  optional so an older order can still be re-sent with its real method. */
+  /** "Regular shipping" or "Express shipping". Optional so an email built for
+   *  an order that predates the choice still renders. */
   shippingMethodLabel?: string;
   paymentMethodLabel: string;
   /** One-click sign-in URL. Falls back to the sign-in page when absent. */
@@ -67,18 +69,27 @@ export interface OrderEmailData {
    * follow-up. Null means the operator hasn't configured that method yet.
    */
   items: OrderEmailItem[];
+  /** Each discount as its own line, summing to totals.discount. When absent,
+   *  the discount is shown as one "Discount" line, as it always was. */
+  discountLines?: { label: string; amount: number }[];
+  /** Mystery Box, Gift Note. Never discounted, not part of the subtotal. */
+  addOns?: { label: string; price: number }[];
+  /** What to write on the gift card, when a Gift Note was added. */
+  giftNoteMessage?: string | null;
   totals: {
+    /** Bottles only. */
     subtotal: number;
     discount: number;
     shippingCost: number;
+    addOns?: number;
     tax: number;
     total: number;
   };
 }
 
 const SHIPPING_LABELS: Record<string, string> = {
-  standard: "Standard Shipping",
-  express: "Express Shipping",
+  standard: SHIPPING_CHOICES.standard.label,
+  express: SHIPPING_CHOICES.express.label,
   overnight: "Overnight Shipping",
   "white-glove": "White-Glove Delivery",
 };
@@ -207,7 +218,50 @@ function itemsTable(items: OrderEmailItem[]): string {
   `;
 }
 
-function totalsBlock(totals: OrderEmailData["totals"]): string {
+/**
+ * The order's money lines in the order the checkout shows them: subtotal,
+ * each discount on its own line, shipping, add-ons, tax. Shared by the HTML
+ * and plain-text versions of both emails so they cannot list different lines.
+ */
+function moneyLines(
+  d: OrderEmailData,
+): { label: string; value: string; kind: "plain" | "discount" }[] {
+  const t = d.totals;
+  const lines: { label: string; value: string; kind: "plain" | "discount" }[] = [
+    { label: "Subtotal", value: currency(t.subtotal), kind: "plain" },
+  ];
+  const discounts = d.discountLines?.length
+    ? d.discountLines
+    : t.discount > 0
+      ? [{ label: "Discount", amount: t.discount }]
+      : [];
+  for (const l of discounts) {
+    // Unsigned here; each renderer puts its own minus sign in front.
+    lines.push({ label: l.label, value: currency(l.amount), kind: "discount" });
+  }
+  /* A named method is always shown, "Free" included, so the buyer can see
+     which one they chose. An email for an order from before the choice existed
+     keeps the old rule: only a real charge is listed. */
+  if (d.shippingMethodLabel) {
+    lines.push({
+      label: d.shippingMethodLabel,
+      value: t.shippingCost > 0 ? currency(t.shippingCost) : "Free",
+      kind: "plain",
+    });
+  } else if (t.shippingCost > 0) {
+    lines.push({ label: "Shipping", value: currency(t.shippingCost), kind: "plain" });
+  }
+  for (const a of d.addOns ?? []) {
+    lines.push({ label: a.label, value: currency(a.price), kind: "plain" });
+  }
+  // Tax is no longer charged. Kept conditional so orders placed before it was
+  // removed still render their real figures.
+  if (t.tax > 0) lines.push({ label: "Tax", value: currency(t.tax), kind: "plain" });
+  return lines;
+}
+
+function totalsBlock(d: OrderEmailData): string {
+  const totals = d.totals;
   const row = (label: string, value: string, opts?: { strong?: boolean; muted?: boolean }) => `
     <tr>
       <td style="padding:6px 0;font-size:13px;color:${opts?.muted ? COLORS.muted : COLORS.dark};${opts?.strong ? "font-weight:700;" : ""}">${label}</td>
@@ -217,12 +271,15 @@ function totalsBlock(totals: OrderEmailData["totals"]): string {
 
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:6px;">
-      ${row("Subtotal", currency(totals.subtotal))}
-      ${totals.discount > 0 ? row("Discount", `&minus; ${currency(totals.discount)}`, { muted: true }) : ""}
-      ${totals.shippingCost > 0 ? row("Shipping", currency(totals.shippingCost)) : ""}
-      ${/* Tax is no longer charged. Kept conditional so orders placed before
-            it was removed still render their real figures. */ ""}
-      ${totals.tax > 0 ? row("Tax", currency(totals.tax)) : ""}
+      ${moneyLines(d)
+        .map((l) =>
+          row(
+            escapeHtml(l.label),
+            l.kind === "discount" ? `&minus; ${escapeHtml(l.value)}` : escapeHtml(l.value),
+            { muted: l.kind === "discount" },
+          ),
+        )
+        .join("")}
       <tr><td colspan="2" style="border-top:1px solid ${COLORS.border};padding:0;line-height:0;font-size:0;">&nbsp;</td></tr>
       <tr>
         <td style="padding:12px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:16px;font-weight:700;color:${COLORS.deep};letter-spacing:1px;text-transform:uppercase;">Total</td>
@@ -230,6 +287,98 @@ function totalsBlock(totals: OrderEmailData["totals"]): string {
       </tr>
     </table>
   `;
+}
+
+/** Plain-text money lines for the text/plain part of both emails. */
+function moneyText(d: OrderEmailData): string[] {
+  return moneyLines(d).map(
+    (l) => `${l.label}: ${l.kind === "discount" ? "-" : ""}${l.value}`,
+  );
+}
+
+/** The gift-card message, quoted, with its line breaks kept. */
+function giftNoteHtml(message: string): string {
+  return escapeHtml(message).replace(/\n/g, "<br/>");
+}
+
+/**
+ * Extras the buyer chose, shown to them so they can check the card's wording.
+ * Empty when there are none.
+ */
+function customerExtrasBlock(d: OrderEmailData): string {
+  if (!d.giftNoteMessage) return "";
+  return `
+    <tr>
+      <td class="gut" style="padding:14px 32px 4px;">
+        ${sectionLabel("Your Gift Note")}
+        <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:15px;line-height:1.6;color:${COLORS.deep};background:${COLORS.cream};border-left:3px solid ${COLORS.gold};padding:14px 16px;">
+          &ldquo;${giftNoteHtml(d.giftNoteMessage)}&rdquo;
+        </div>
+      </td>
+    </tr>`;
+}
+
+/** The packer's instruction for one add-on, by its customer-facing name. */
+function packingInstruction(label: string): string {
+  return label === ADD_ONS["gift-note"].title
+    ? "write the card below and pack it in"
+    : "add one to the box";
+}
+
+/**
+ * What the packer has to do beyond the bottles: Express, the Mystery Box, the
+ * card and its wording. Loud on purpose — it sits above the items in the
+ * sales email so nobody seals a box without reading it.
+ */
+function packingExtrasBlock(d: OrderEmailData): string {
+  const express = d.shippingMethodLabel === SHIPPING_CHOICES.express.label;
+  const addOns = d.addOns ?? [];
+  if (!express && addOns.length === 0) return "";
+  const items = [
+    express ? `<li style="margin:0 0 6px;"><strong>${escapeHtml(SHIPPING_CHOICES.express.label)}</strong> &mdash; ship this one first.</li>` : "",
+    ...addOns.map(
+      (a) => `<li style="margin:0 0 6px;"><strong>${escapeHtml(a.label)}</strong> &mdash; ${escapeHtml(packingInstruction(a.label))}.</li>`,
+    ),
+  ].join("");
+  return `
+    <tr>
+      <td class="gut" style="padding:18px 32px 4px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FEF3C7;border:2px solid ${COLORS.gold};">
+          <tr>
+            <td style="padding:16px 18px;font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.6;color:${COLORS.deep};">
+              ${sectionLabel("Packing extras")}
+              <ul style="margin:0;padding:0 0 0 18px;">${items}</ul>
+              ${
+                d.giftNoteMessage
+                  ? `<div style="margin-top:10px;font-weight:700;">Write this on the gift card:</div>
+              <div style="margin-top:6px;font-family:Georgia,'Times New Roman',serif;font-size:15px;background:#ffffff;border:1px solid ${COLORS.border};padding:12px 14px;">${giftNoteHtml(d.giftNoteMessage)}</div>`
+                  : ""
+              }
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>`;
+}
+
+/** Plain-text twin of packingExtrasBlock; ends with a blank line when present. */
+function packingExtrasText(d: OrderEmailData): string[] {
+  const express = d.shippingMethodLabel === SHIPPING_CHOICES.express.label;
+  const addOns = d.addOns ?? [];
+  if (!express && addOns.length === 0) return [];
+  return [
+    "PACKING EXTRAS:",
+    ...(express ? [`  - ${SHIPPING_CHOICES.express.label}: ship this one first`] : []),
+    ...addOns.map((a) => `  - ${a.label}: ${packingInstruction(a.label)}`),
+    ...(d.giftNoteMessage
+      ? [
+          "",
+          "  Write this on the gift card:",
+          ...d.giftNoteMessage.split("\n").map((l) => `    ${l}`),
+        ]
+      : []),
+    "",
+  ];
 }
 
 function addressBlock(d: OrderEmailData): string {
@@ -352,9 +501,11 @@ export function buildCustomerOrderEmail(data: OrderEmailData): { subject: string
 
     <tr>
       <td class="gut" style="padding:14px 32px 8px;">
-        ${totalsBlock(data.totals)}
+        ${totalsBlock(data)}
       </td>
     </tr>
+
+    ${customerExtrasBlock(data)}
 
     <tr>
       <td class="gut" style="padding:24px 32px 8px;">
@@ -398,11 +549,9 @@ export function buildCustomerOrderEmail(data: OrderEmailData): { subject: string
     "Order summary:",
     ...data.items.map((it) => `  - ${it.name} (${it.ageLabel ?? ""}) x${it.quantity} @ ${currency(it.unitPrice)}`),
     "",
-    `Subtotal: ${currency(data.totals.subtotal)}`,
-    data.totals.discount > 0 ? `Discount: -${currency(data.totals.discount)}` : null,
-    data.totals.shippingCost > 0 ? `Shipping: ${currency(data.totals.shippingCost)}` : null,
-    data.totals.tax > 0 ? `Tax: ${currency(data.totals.tax)}` : null,
+    ...moneyText(data),
     `Total: ${currency(data.totals.total)}`,
+    ...(data.giftNoteMessage ? ["", "Your gift note:", data.giftNoteMessage] : []),
     "",
     `Shipping to: ${data.customer.fullName}, ${data.shippingAddress.line1}, ${data.shippingAddress.city}, ${data.shippingAddress.region} ${data.shippingAddress.postal}, ${data.shippingAddress.country}`,
     `Payment: ${data.paymentMethodLabel}`,
@@ -453,6 +602,8 @@ export function buildSalesOrderEmail(data: OrderEmailData): { subject: string; h
       </td>
     </tr>
 
+    ${packingExtrasBlock(data)}
+
     <tr>
       <td class="gut" style="padding:18px 32px 4px;">
         ${sectionLabel("Items")}
@@ -462,7 +613,7 @@ export function buildSalesOrderEmail(data: OrderEmailData): { subject: string; h
 
     <tr>
       <td class="gut" style="padding:14px 32px 8px;">
-        ${totalsBlock(data.totals)}
+        ${totalsBlock(data)}
       </td>
     </tr>
 
@@ -503,13 +654,11 @@ export function buildSalesOrderEmail(data: OrderEmailData): { subject: string; h
     "",
     `Customer: ${data.customer.fullName} <${data.customer.email}>${data.customer.phone ? ` / ${data.customer.phone}` : ""}`,
     "",
+    ...packingExtrasText(data),
     "Items:",
     ...data.items.map((it) => `  - ${it.name} (${it.ageLabel ?? ""}) x${it.quantity} @ ${currency(it.unitPrice)} = ${currency(it.unitPrice * it.quantity)}`),
     "",
-    `Subtotal: ${currency(data.totals.subtotal)}`,
-    data.totals.discount > 0 ? `Discount: -${currency(data.totals.discount)}` : null,
-    data.totals.shippingCost > 0 ? `Shipping: ${currency(data.totals.shippingCost)}` : null,
-    data.totals.tax > 0 ? `Tax: ${currency(data.totals.tax)}` : null,
+    ...moneyText(data),
     `Total: ${currency(data.totals.total)}`,
     "",
     "Ship to:",
@@ -518,9 +667,9 @@ export function buildSalesOrderEmail(data: OrderEmailData): { subject: string; h
     `  ${data.shippingAddress.city}, ${data.shippingAddress.region} ${data.shippingAddress.postal}`,
     `  ${data.shippingAddress.country}`,
     "",
-    // Guarded like the HTML above: shipping is no longer selectable so the
-    // API stops passing a label, and interpolating it printed the literal
-    // string "Shipping method: undefined" in every sales email.
+    // Guarded like the HTML above: an email for an order that predates the
+    // Regular/Express choice has no label, and interpolating it printed the
+    // literal string "Shipping method: undefined".
     data.shippingMethodLabel ? `Shipping method: ${data.shippingMethodLabel}` : null,
     `Payment method: ${data.paymentMethodLabel}`,
   ]

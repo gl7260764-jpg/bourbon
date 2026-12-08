@@ -18,16 +18,26 @@ export const FREE_SHIPPING_THRESHOLD = 500;
 /** Flat rate charged below the threshold. */
 export const FLAT_SHIPPING_COST = 9.99;
 
+/**
+ * Express shipping: one flat price on any order. It is never free, even when
+ * Regular would be — the threshold above is a courtesy on Regular only.
+ */
+export const EXPRESS_SHIPPING_COST = 50;
+
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
 /**
- * Shipping for a given subtotal.
+ * Regular shipping for a given subtotal. Express is a flat
+ * EXPRESS_SHIPPING_COST; see shippingCostFor in order-pricing.ts, which picks
+ * between the two.
  *
  * Deliberately keyed on subtotal, not on the discounted total: a payment-rail
  * discount is a courtesy on the goods, and letting it drag someone back under
- * the threshold would take away free shipping they had already earned.
+ * the threshold would take away free shipping they had already earned. The
+ * same goes for the one-time subscriber and app discounts. Add-ons (Mystery
+ * Box, gift note) are not bottles and never count toward it.
  */
 export function shippingFor(subtotal: number): number {
   if (!Number.isFinite(subtotal) || subtotal <= 0) return 0;

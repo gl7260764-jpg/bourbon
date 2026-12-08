@@ -1,7 +1,11 @@
 import type { Invoice, Order, OrderItem, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { DISTILLERY } from "@/lib/locations";
-import { toOrderSnapshot } from "@/lib/order-snapshot";
+import {
+  orderAddOnLines,
+  orderDiscountLines,
+  toOrderSnapshot,
+} from "@/lib/order-snapshot";
 
 /**
  * Invoice issuing.
@@ -55,14 +59,34 @@ export interface InvoiceSnapshot {
   paymentLabel: string | null;
   lines: InvoiceLine[];
   totals: {
+    /** Bottles only. */
     subtotal: number;
     discount: number;
+    /** One label for the whole discount. Invoices issued before discounts
+        were itemised carry only this; newer ones also carry discountLines. */
     discountLabel: string | null;
+    /** Each discount on its own line, summing to `discount`. */
+    discountLines?: { label: string; amount: number }[];
     shipping: number;
+    /** Mystery Box, Gift Note: charged on top, never discounted. */
+    addOns?: { label: string; amount: number }[];
     tax: number;
     total: number;
   };
   currency: string;
+}
+
+/**
+ * The discount rows to print: itemised when the snapshot has them, else the
+ * single summary row every older invoice was frozen with.
+ */
+export function invoiceDiscountRows(
+  t: InvoiceSnapshot["totals"],
+): { label: string; amount: number }[] {
+  if (t.discountLines?.length) return t.discountLines;
+  return t.discountLabel && t.discount > 0
+    ? [{ label: t.discountLabel, amount: t.discount }]
+    : [];
 }
 
 export type InvoiceStatus = "PAID" | "DUE" | "VOID";
@@ -165,6 +189,10 @@ export function buildInvoiceSnapshot(
 
   const discount = Number(order.discount);
   const rate = Number(order.discountRate);
+  const discountLines = orderDiscountLines(order).map((l) => ({
+    label: l.label,
+    amount: l.amount,
+  }));
   const paymentLabel =
     order.paymentLabel?.trim() ||
     (order.paymentMethod === "OTHER" ? null : s.payment.label);
@@ -201,9 +229,18 @@ export function buildInvoiceSnapshot(
       // not carry a meaningless "0% off" line.
       discountLabel:
         discount > 0
-          ? `Discount${paymentLabel ? ` · ${paymentLabel}` : ""}${rate > 0 ? ` (${Math.round(rate * 100)}%)` : ""}`
+          ? discountLines.length === 1
+            ? discountLines[0].label
+            : discountLines.length > 1
+              ? "Discounts"
+              : `Discount${paymentLabel ? ` · ${paymentLabel}` : ""}${rate > 0 ? ` (${Math.round(rate * 100)}%)` : ""}`
           : null,
+      discountLines,
       shipping: Number(order.shippingCost),
+      addOns: orderAddOnLines(order).map((a) => ({
+        label: a.label,
+        amount: a.price,
+      })),
       tax: Number(order.tax),
       total: Number(order.total),
     },

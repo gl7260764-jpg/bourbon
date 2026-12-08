@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import type { OrderSnapshot } from "@/lib/order-snapshot";
 import OrderAlertsPrompt from "@/components/OrderAlertsPrompt";
+import DiscountLabel from "@/components/DiscountLabel";
 import {
   AmexLogo,
   ApplePayLogo,
@@ -156,6 +157,20 @@ export default function ConfirmationClient({
 
   const placedAtDate = new Date(order.placedAt);
 
+  /* Itemised lines from the server, or — for a snapshot saved by an older
+     checkout — the one discount it had, named as it always was. */
+  const discountLines =
+    order.discountLines ??
+    (order.totals.discount > 0
+      ? [
+          {
+            kind: "payment" as const,
+            label: `Discount (${Math.round(order.payment.discountRate * 100)}%)`,
+            amount: order.totals.discount,
+          },
+        ]
+      : []);
+
   return (
     <main className="bg-bourbon-cream min-h-screen pt-24 sm:pt-32 pb-16 sm:pb-20">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -304,6 +319,20 @@ export default function ConfirmationClient({
               </ul>
             </section>
 
+            {order.giftNoteMessage && (
+              <section className="bg-white border border-bourbon-deep/10 p-5">
+                <h3 className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-3">
+                  Your gift note
+                </h3>
+                <p className="border-l-2 border-bourbon-gold pl-4 font-[family-name:var(--font-playfair)] italic text-bourbon-deep text-lg leading-relaxed whitespace-pre-wrap break-words">
+                  {order.giftNoteMessage}
+                </p>
+                <p className="text-bourbon-stone text-xs mt-3">
+                  We&apos;ll write this on a card and pack it with your order.
+                </p>
+              </section>
+            )}
+
             <section className="bg-white border border-bourbon-deep/10 p-5">
               <h3 className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-3">
                 Shipping to
@@ -331,26 +360,41 @@ export default function ConfirmationClient({
                 Receipt
               </h2>
 
+              {/* Same lines, in the same order, as the checkout summary:
+                  bottles, each discount, shipping, add-ons. */}
               <div className="space-y-2 text-sm">
                 <div className="flex items-center justify-between text-bourbon-stone">
                   <span>Subtotal</span>
                   <span className="text-bourbon-deep">${order.totals.subtotal.toFixed(2)}</span>
                 </div>
-                {/* Shipping is free now; older orders keep their real charge. */}
-                {order.totals.shippingCost > 0 && (
-                  <div className="flex items-center justify-between text-bourbon-stone">
-                    <span>Shipping</span>
+                {discountLines.map((l) => (
+                  <div
+                    key={l.kind}
+                    className="flex items-baseline justify-between gap-3 text-bourbon-gold font-semibold"
+                  >
+                    <span><DiscountLabel label={l.label} /></span>
+                    <span className="whitespace-nowrap">−${l.amount.toFixed(2)}</span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between text-bourbon-stone">
+                  <span>{order.shipping.label}</span>
+                  {order.totals.shippingCost > 0 ? (
                     <span className="text-bourbon-deep">
                       ${order.totals.shippingCost.toFixed(2)}
                     </span>
+                  ) : (
+                    <span className="text-bourbon-gold font-semibold">Free</span>
+                  )}
+                </div>
+                {(order.addOns ?? []).map((a) => (
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between text-bourbon-stone"
+                  >
+                    <span>{a.label}</span>
+                    <span className="text-bourbon-deep">${a.price.toFixed(2)}</span>
                   </div>
-                )}
-                {order.totals.discount > 0 && (
-                  <div className="flex items-center justify-between text-bourbon-gold font-semibold">
-                    <span>Discount ({Math.round(order.payment.discountRate * 100)}%)</span>
-                    <span>−${order.totals.discount.toFixed(2)}</span>
-                  </div>
-                )}
+                ))}
                 {/* Tax is no longer charged; older orders still show theirs. */}
                 {order.totals.tax > 0 && (
                   <div className="flex items-center justify-between text-bourbon-stone">

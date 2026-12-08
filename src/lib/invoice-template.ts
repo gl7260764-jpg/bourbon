@@ -2,6 +2,7 @@ import {
   type InvoiceSnapshot,
   STATUS_LABEL,
   formatIssueDate,
+  invoiceDiscountRows,
   money,
 } from "@/lib/invoice";
 
@@ -208,8 +209,11 @@ export function renderInvoiceHtml(
         <td style="width:300px;vertical-align:top">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
             ${totalRow("Subtotal", money(t.subtotal, inv.currency), DEEP)}
-            ${t.discountLabel ? totalRow(t.discountLabel, `&minus;${money(t.discount, inv.currency)}`, "#15803D") : ""}
+            ${invoiceDiscountRows(t)
+              .map((d) => totalRow(d.label, `&minus;${money(d.amount, inv.currency)}`, "#15803D"))
+              .join("")}
             ${totalRow("Shipping", money(t.shipping, inv.currency), DEEP)}
+            ${(t.addOns ?? []).map((a) => totalRow(a.label, money(a.amount, inv.currency), DEEP)).join("")}
             ${totalRow("Tax", money(t.tax, inv.currency), DEEP)}
           </table>
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:11px;background:${DEEP}">

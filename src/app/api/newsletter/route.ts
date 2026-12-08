@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { notifyAsync } from "@/lib/ntfy";
 import { VISITOR_COOKIE } from "@/lib/visitor";
+import { ORDER_SUBSCRIBER_SOURCE } from "@/lib/mailing-list";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -38,6 +39,15 @@ export async function POST(req: NextRequest) {
           })
         )?.id ?? null
       : null;
+
+    /* A buyer is put on the list by checkout with source "order", which does
+       not earn the email subscriber discount (see discount-eligibility.ts).
+       Signing up here is the real opt-in, so their row takes this form's
+       source from now on. A no-op for everyone else. */
+    await prisma.subscriber.updateMany({
+      where: { email, source: ORDER_SUBSCRIBER_SOURCE },
+      data: { source },
+    });
 
     await prisma.subscriber.upsert({
       where: { email },

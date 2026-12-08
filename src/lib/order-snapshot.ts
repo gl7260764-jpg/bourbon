@@ -5,6 +5,15 @@
 // and footer painted before the order did.
 
 import type { Order, OrderItem, PaymentMethod, ShippingMethod } from "@prisma/client";
+import {
+  ADD_ONS,
+  APP_INSTALL_DISCOUNT_LABEL,
+  SHIPPING_CHOICES,
+  SUBSCRIBER_DISCOUNT_LABEL,
+  paymentDiscountLabel,
+  type AddOnLine,
+  type DiscountKind,
+} from "@/lib/order-pricing";
 
 const SHIPPING_REVERSE: Record<
   ShippingMethod,
@@ -29,12 +38,18 @@ const PAYMENT_REVERSE: Record<PaymentMethod, string> = {
   OTHER: "other",
 };
 
-const SHIPPING_LABELS: Record<
+/**
+ * How each shipping method is named wherever an order is shown. Regular and
+ * Express come from SHIPPING_CHOICES, the same table the checkout draws its
+ * two choices from, so the name a customer picked is the name on every
+ * receipt. The other two are retired methods kept for historical orders.
+ */
+export const SHIPPING_LABELS: Record<
   ShippingMethod,
   { label: string; detail: string }
 > = {
-  STANDARD: { label: "Standard Ground", detail: "5–7 business days" },
-  EXPRESS: { label: "Express", detail: "2–3 business days" },
+  STANDARD: SHIPPING_CHOICES.standard,
+  EXPRESS: SHIPPING_CHOICES.express,
   OVERNIGHT: { label: "Overnight", detail: "Next business day" },
   WHITE_GLOVE: {
     label: "White Glove International",
@@ -42,7 +57,7 @@ const SHIPPING_LABELS: Record<
   },
 };
 
-const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   CARD: "Credit or Debit Card",
   PAYPAL: "PayPal",
   CHIME: "Chime",
@@ -52,6 +67,78 @@ const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   CASH_APP: "Cash App",
   OTHER: "Other",
 };
+
+/** One discount as it was charged on a placed order. */
+export interface OrderDiscountLine {
+  kind: DiscountKind;
+  label: string;
+  amount: number;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The separate discount lines of a placed order, read back from its stored
+ * figures. The one-time lines have their own columns; whatever remains of
+ * `discount` is the payment-rail line. For an order placed before the one-time
+ * discounts existed, that is the whole discount — so old orders render a
+ * single, correctly named line.
+ */
+export function orderDiscountLines(
+  order: Pick<
+    Order,
+    | "discount"
+    | "discountRate"
+    | "subscriberDiscount"
+    | "appInstallDiscount"
+    | "paymentLabel"
+    | "paymentMethod"
+  >,
+): OrderDiscountLine[] {
+  const lines: OrderDiscountLine[] = [];
+  const subscriber = Number(order.subscriberDiscount ?? 0);
+  const app = Number(order.appInstallDiscount ?? 0);
+  if (subscriber > 0) {
+    lines.push({ kind: "subscriber", label: SUBSCRIBER_DISCOUNT_LABEL, amount: subscriber });
+  }
+  if (app > 0) {
+    lines.push({ kind: "app-install", label: APP_INSTALL_DISCOUNT_LABEL, amount: app });
+  }
+  const rail = round2(Number(order.discount) - subscriber - app);
+  if (rail > 0) {
+    lines.push({
+      kind: "payment",
+      label: paymentDiscountLabel(
+        order.paymentLabel ?? PAYMENT_LABELS[order.paymentMethod],
+        Number(order.discountRate) * 100,
+      ),
+      amount: rail,
+    });
+  }
+  return lines;
+}
+
+/** The add-ons charged on a placed order, in the order the checkout lists them. */
+export function orderAddOnLines(
+  order: Pick<Order, "mysteryBoxPrice" | "giftNotePrice">,
+): AddOnLine[] {
+  const lines: AddOnLine[] = [];
+  if (order.mysteryBoxPrice !== null && order.mysteryBoxPrice !== undefined) {
+    lines.push({
+      id: "mystery-box",
+      label: ADD_ONS["mystery-box"].title,
+      price: Number(order.mysteryBoxPrice),
+    });
+  }
+  if (order.giftNotePrice !== null && order.giftNotePrice !== undefined) {
+    lines.push({
+      id: "gift-note",
+      label: ADD_ONS["gift-note"].title,
+      price: Number(order.giftNotePrice),
+    });
+  }
+  return lines;
+}
 
 export interface OrderSnapshot {
   orderNumber: string;
@@ -90,10 +177,20 @@ export interface OrderSnapshot {
     price: number;
     quantity: number;
   }[];
+  /* Optional because a snapshot the browser saved before these existed can
+     still be read back from sessionStorage by the confirmation fallback. */
+  /** Each discount as its own line; they sum to totals.discount. */
+  discountLines?: OrderDiscountLine[];
+  addOns?: AddOnLine[];
+  /** What goes on the gift card, when a Gift Note was added. */
+  giftNoteMessage?: string | null;
   totals: {
+    /** Bottles only. */
     subtotal: number;
     discount: number;
     shippingCost: number;
+    /** Mystery Box + Gift Note. */
+    addOns?: number;
     tax: number;
     total: number;
   };
@@ -103,6 +200,7 @@ export function toOrderSnapshot(
   order: Order & { items: OrderItem[] },
 ): OrderSnapshot {
   const shippingInfo = SHIPPING_LABELS[order.shippingMethod];
+  const addOns = orderAddOnLines(order);
 
   return {
     orderNumber: order.orderNumber,
@@ -143,10 +241,14 @@ export function toOrderSnapshot(
       price: Number(it.unitPrice),
       quantity: it.quantity,
     })),
+    discountLines: orderDiscountLines(order),
+    addOns,
+    giftNoteMessage: order.giftNoteMessage,
     totals: {
       subtotal: Number(order.subtotal),
       discount: Number(order.discount),
       shippingCost: Number(order.shippingCost),
+      addOns: round2(addOns.reduce((n, a) => n + a.price, 0)),
       tax: Number(order.tax),
       total: Number(order.total),
     },

@@ -12,6 +12,7 @@ import {
   type InvoiceSnapshot,
   STATUS_LABEL,
   formatIssueDate,
+  invoiceDiscountRows,
   money,
 } from "@/lib/invoice";
 
@@ -528,20 +529,28 @@ function InvoiceDoc({
                   {money(t.subtotal, inv.currency)}
                 </Text>
               </View>
-              {t.discountLabel ? (
-                <View style={s.totalRow}>
-                  <Text style={s.totalLabel}>{t.discountLabel}</Text>
+              {invoiceDiscountRows(t).map((d, i) => (
+                <View key={`d${i}`} style={s.totalRow}>
+                  <Text style={s.totalLabel}>{d.label}</Text>
                   <Text style={[s.totalValue, { color: GREEN }]}>
-                    -{money(t.discount, inv.currency)}
+                    -{money(d.amount, inv.currency)}
                   </Text>
                 </View>
-              ) : null}
+              ))}
               <View style={s.totalRow}>
                 <Text style={s.totalLabel}>Shipping</Text>
                 <Text style={s.totalValue}>
                   {money(t.shipping, inv.currency)}
                 </Text>
               </View>
+              {(t.addOns ?? []).map((a, i) => (
+                <View key={`a${i}`} style={s.totalRow}>
+                  <Text style={s.totalLabel}>{a.label}</Text>
+                  <Text style={s.totalValue}>
+                    {money(a.amount, inv.currency)}
+                  </Text>
+                </View>
+              ))}
               <View style={s.totalRow}>
                 <Text style={s.totalLabel}>Tax</Text>
                 <Text style={s.totalValue}>{money(t.tax, inv.currency)}</Text>

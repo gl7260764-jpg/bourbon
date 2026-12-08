@@ -307,6 +307,7 @@ model Order {
   /**
    * /**
    * /**
+   * /**
    * How many follow-up emails this order has had, and when the last one went.
    * Denormalised from OrderFollowUp on purpose: the queue's whole job is to
    * find orders that have had fewer than N nudges and none in the last week,
@@ -325,10 +326,41 @@ model Order {
   followUpMutedAt DateTime?
 
   // Totals snapshot
+  // `subtotal` is bottles only. `discount` is every discount line together
+  // (payment rail + the one-time lines below), already capped at `subtotal`.
+  // total = subtotal - discount + shippingCost + mysteryBoxPrice + giftNotePrice
   subtotal Decimal @db.Decimal(10, 2)
   discount Decimal @default(0) @db.Decimal(10, 2)
   tax      Decimal @db.Decimal(10, 2)
   total    Decimal @db.Decimal(10, 2)
+
+  // --- Checkout add-ons ----------------------------------------------------
+  // Null means the add-on was not chosen; a value is the price charged for it,
+  // frozen at order time. Kept off OrderItem on purpose: an add-on is not a
+  // bottle, so it must not count toward the subtotal, the order minimum, the
+  // free-shipping threshold, any discount, or the best-seller rankings that
+  // read OrderItem. Whoever packs the order reads these on the admin page.
+  mysteryBoxPrice Decimal? @db.Decimal(10, 2)
+  giftNotePrice   Decimal? @db.Decimal(10, 2)
+  /// What to write on the card. Set exactly when giftNotePrice is.
+  giftNoteMessage String?  @db.Text
+
+  // --- One-time discounts --------------------------------------------------
+  // Amount of `discount` that came from each one-time line. Whatever is left of
+  // `discount` after these is the payment-rail discount. See
+  // src/lib/order-pricing.ts for how the lines are worked out.
+  subscriberDiscount      Decimal @default(0) @db.Decimal(10, 2)
+  appInstallDiscount      Decimal @default(0) @db.Decimal(10, 2)
+  /// The lowercased buyer email, set only on the order that redeemed the email
+  /// subscriber discount. Unique, so an email can redeem it once ever and two
+  /// orders racing for it cannot both win: the loser's insert fails and the
+  /// route retries it without the discount. Postgres allows many NULLs.
+  subscriberDiscountEmail String? @unique
+  /// Same, for the app install discount.
+  appInstallDiscountEmail String? @unique
+  /// Audit line naming every discount applied, e.g.
+  /// "Email subscriber 10%, App install 10%, Cryptocurrency 10%".
+  discountReason          String?
 
   notes String? @db.Text
 

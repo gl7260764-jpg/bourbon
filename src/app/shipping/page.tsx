@@ -5,6 +5,8 @@ import {
   RESTRICTED_STATES,
   SHIPPABLE_STATES,
 } from "@/lib/shipping-states";
+import { EXPRESS_SHIPPING_COST } from "@/lib/commerce";
+import { SHIPPING_CHOICES } from "@/lib/order-pricing";
 
 export const metadata: Metadata = {
   title: "Bourbon Shipping & Delivery — State Restrictions | Bourbon & Oak",
@@ -97,6 +99,12 @@ export default function ShippingPage() {
               to the continental U.S. (excluding states listed below).
               Everything below that is a flat $9.99 however many bottles you
               order, so a full case costs the same to ship as a single bottle.
+            </p>
+            <p className="text-bourbon-stone text-sm sm:text-base leading-relaxed">
+              <strong className="text-bourbon-deep">Need it sooner?</strong>{" "}
+              Choose {SHIPPING_CHOICES.express.short} at checkout: a flat $
+              {EXPRESS_SHIPPING_COST} on any order, in place of{" "}
+              {SHIPPING_CHOICES.standard.short.toLowerCase()} shipping.
             </p>
           </div>
         </div>

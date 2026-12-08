@@ -1,17 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SHIPPABLE_STATES } from "@/lib/shipping-states";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  FREE_SHIPPING_THRESHOLD,
   MIN_ORDER_TOTAL,
   amountToFreeShipping,
   amountToMinimum,
   meetsMinimum,
-  shippingFor,
 } from "@/lib/commerce";
+import {
+  ADD_ONS,
+  APP_INSTALL_DISCOUNT_PERCENT,
+  GIFT_NOTE_MAX_LENGTH,
+  SHIPPING_CHOICES,
+  SUBSCRIBER_DISCOUNT_PERCENT,
+  cleanGiftNote,
+  priceOrder,
+  shippingCostFor,
+  type AddOnId,
+  type ShippingChoice,
+} from "@/lib/order-pricing";
+import type { OrderSnapshot } from "@/lib/order-snapshot";
 import { useCart } from "@/components/CartContext";
+import DiscountLabel from "@/components/DiscountLabel";
 import { useRouter } from "next/navigation";
 import {
   clearProfile,
@@ -139,6 +153,116 @@ function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** How long the email field must sit still before its discounts are asked
+ *  about — the half-typed addresses in between are not worth a request. */
+const ELIGIBILITY_DEBOUNCE_MS = 700;
+
+/** The server's answer for one address. `known: false` means "not an address
+ *  this browser is connected to", and says nothing about the person. */
+interface Eligibility {
+  email: string;
+  known: boolean;
+  subscriber: boolean;
+  appInstall: boolean;
+}
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** A box with a ribbon — the Mystery Box. Drawn, not photographed. */
+function MysteryBoxIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="8" width="18" height="4" rx="0.5" />
+      <path d="M5 12v8.5h14V12" />
+      <path d="M12 8v12.5" />
+      <path d="M12 8c-1.6-3.2-5.6-3.4-5.6-1.1C6.4 8 9.2 8 12 8Z" />
+      <path d="M12 8c1.6-3.2 5.6-3.4 5.6-1.1C17.6 8 14.8 8 12 8Z" />
+    </svg>
+  );
+}
+
+/** A folded card with a written line — the Gift Note. */
+function GiftNoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="5" width="18" height="14" rx="1" />
+      <path d="M3 6.5 12 12.5 21 6.5" />
+      <path d="M7 16h4" />
+    </svg>
+  );
+}
+
+const ADD_ON_ICONS: Record<AddOnId, React.ReactNode> = {
+  "mystery-box": <MysteryBoxIcon />,
+  "gift-note": <GiftNoteIcon />,
+};
+
+/**
+ * One tick row in the order card. The structure follows the add-on strip on
+ * the hoodies store — tick, small picture, bold name, price on the right, the
+ * rows sitting on a tinted band — in bourbon's gold and type, and sized up so
+ * the tick and the label are an easy target.
+ */
+function AddOnTick({
+  id,
+  checked,
+  onChange,
+  children,
+}: {
+  id: AddOnId;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  children?: React.ReactNode;
+}) {
+  const addOn = ADD_ONS[id];
+  return (
+    <li>
+      <label className="flex cursor-pointer items-center gap-3 px-3 py-3.5 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-bourbon-gold has-[:focus-visible]:-outline-offset-2">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="sr-only"
+        />
+        <span
+          aria-hidden
+          className={`flex items-center justify-center w-6 h-6 shrink-0 border-2 transition-colors ${
+            checked
+              ? "bg-bourbon-gold border-bourbon-gold"
+              : "bg-white border-bourbon-gold/70"
+          }`}
+        >
+          {checked && (
+            <svg className="w-3.5 h-3.5 text-bourbon-deep" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3.5} d="M5 13l4 4L19 7" />
+            </svg>
+          )}
+        </span>
+        <span
+          aria-hidden
+          className="flex items-center justify-center w-11 h-11 shrink-0 bg-white border border-bourbon-gold/30 text-bourbon-gold"
+        >
+          {ADD_ON_ICONS[id]}
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-bourbon-deep text-[15px] font-bold leading-tight">
+            {addOn.label}
+          </span>
+          <span className="block text-bourbon-stone text-xs leading-snug mt-0.5">
+            {addOn.description}
+          </span>
+        </span>
+        <span className="text-bourbon-deep text-[15px] font-bold whitespace-nowrap tabular-nums">
+          {money(addOn.price)}
+        </span>
+      </label>
+      {children}
+    </li>
+  );
+}
+
 function StepHeading({ n, title }: { n: number; title: string }) {
   return (
     <div className="flex items-center gap-3 mb-5">
@@ -152,20 +276,71 @@ function StepHeading({ n, title }: { n: number; title: string }) {
   );
 }
 
+/** Order numbers are minted in the browser so the confirmation page has one
+ *  to show even if the request fails mid-flight. Module scope keeps the
+ *  randomness out of render. */
+function newOrderNumber(): string {
+  return "BO-" + Math.random().toString(36).slice(2, 10).toUpperCase();
+}
+
+const EMPTY_ADDRESS = {
+  fullName: "",
+  line1: "",
+  line2: "",
+  city: "",
+  region: "",
+  postal: "",
+  country: "US",
+};
+
+/**
+ * The form only exists once there is a cart, and the cart only exists in the
+ * browser — the server always renders it empty. So CheckoutForm is never
+ * server-rendered, and its fields can start from the profile saved on this
+ * device directly, instead of being filled in by an effect after mount.
+ */
 export default function CheckoutClient() {
+  const { items } = useCart();
+  if (items.length === 0) return <EmptyCart />;
+  return <CheckoutForm />;
+}
+
+function EmptyCart() {
+  return (
+    <main className="bg-bourbon-cream min-h-screen pt-24 sm:pt-32 pb-20 px-4">
+      <div className="max-w-xl mx-auto text-center">
+        <h1 className="font-[family-name:var(--font-playfair)] text-3xl sm:text-4xl font-bold text-bourbon-deep mb-3">
+          Your cart is empty
+        </h1>
+        <p className="text-bourbon-stone mb-8">
+          Add a bottle or two and we&apos;ll get you to checkout.
+        </p>
+        <Link
+          href="/shop"
+          className="inline-flex items-center gap-2 px-8 py-4 bg-bourbon-gold text-bourbon-deep font-semibold tracking-widest uppercase text-xs hover:bg-bourbon-amber transition-colors"
+        >
+          Browse the Shop
+        </Link>
+      </div>
+    </main>
+  );
+}
+
+function CheckoutForm() {
   const router = useRouter();
   const { items, subtotal, clearCart } = useCart();
 
-  const [contact, setContact] = useState({ email: "", phone: "" });
-  const [address, setAddress] = useState({
-    fullName: "",
-    line1: "",
-    line2: "",
-    city: "",
-    region: "",
-    postal: "",
-    country: "US",
-  });
+  /* Prefilled from the profile saved on this device. A profile saved before
+     delivery was restricted to the US may carry another country; the field is
+     no longer editable, so honouring it would strand the customer on an
+     address they cannot correct — it is forced back to US. */
+  const [savedProfile, setSavedProfile] = useState<SavedProfile | null>(loadProfile);
+  const [contact, setContact] = useState(
+    () => savedProfile?.contact ?? { email: "", phone: "" },
+  );
+  const [address, setAddress] = useState(() =>
+    savedProfile ? { ...savedProfile.address, country: "US" } : EMPTY_ADDRESS,
+  );
   const [paymentId, setPaymentId] = useState<string>("chime");
   // Payment rails come from the database so the operator can change account
   // details or add a method without a deploy.
@@ -176,8 +351,64 @@ export default function CheckoutClient() {
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [phoneTouched, setPhoneTouched] = useState(false);
 
-  const [savedProfile, setSavedProfile] = useState<SavedProfile | null>(null);
   const [saveForLater, setSaveForLater] = useState(true);
+
+  const [shippingChoice, setShippingChoice] = useState<ShippingChoice>("standard");
+  const [mysteryBox, setMysteryBox] = useState(false);
+  const [giftNote, setGiftNote] = useState(false);
+  const [giftNoteMessage, setGiftNoteMessage] = useState("");
+  const [giftNoteTouched, setGiftNoteTouched] = useState(false);
+  const giftNoteField = useRef<HTMLTextAreaElement>(null);
+
+  const [eligibility, setEligibility] = useState<Eligibility | null>(null);
+  const emailKey = contact.email.trim().toLowerCase();
+  const emailLooksValid = EMAIL_RE.test(emailKey);
+
+  /* Ask once the address has settled whether it has one-time discounts to
+     show. The server only answers for an address this browser is already
+     connected to (signed in, gave it to the newsletter, or the installed app
+     knows it); for anyone else it says "not known" and the discounts are
+     worked out when the order is placed. Either way the order route decides
+     for itself — this only lets the summary show the lines in advance. */
+  useEffect(() => {
+    if (!emailLooksValid) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      fetch("/api/checkout/discounts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailKey }),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then(
+          (
+            data: { known?: boolean; subscriber?: boolean; appInstall?: boolean } | null,
+          ) => {
+            if (cancelled || !data) return;
+            setEligibility({
+              email: emailKey,
+              known: data.known === true,
+              subscriber: data.subscriber === true,
+              appInstall: data.appInstall === true,
+            });
+          },
+        )
+        .catch(() => {
+          // No preview is fine: the order route still applies what is owed.
+        });
+    }, ELIGIBILITY_DEBOUNCE_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [emailKey, emailLooksValid]);
+
+  // An answer only counts for the address it was asked about, so editing the
+  // email drops the lines at once rather than after the next round trip.
+  const preview =
+    eligibility && eligibility.email === emailKey && eligibility.known
+      ? eligibility
+      : null;
 
   // Load the operator-configured payment rails.
   useEffect(() => {
@@ -207,58 +438,54 @@ export default function CheckoutClient() {
     };
   }, []);
 
-  // On mount: prefill from saved profile (localStorage)
-  useEffect(() => {
-    const profile = loadProfile();
-    if (profile) {
-      setContact(profile.contact);
-      /* A profile saved before delivery was restricted to the US may carry
-         another country. The field is no longer editable, so honouring the
-         stored value would strand the customer on an address they cannot
-         correct — force it back to US. */
-      setAddress({ ...profile.address, country: "US" });
-      setSavedProfile(profile);
-    }
-  }, []);
-
   const handleForgetSaved = () => {
     clearProfile();
     setSavedProfile(null);
     setContact({ email: "", phone: "" });
-    setAddress({
-      fullName: "",
-      line1: "",
-      line2: "",
-      city: "",
-      region: "",
-      postal: "",
-      country: "US",
-    });
+    setAddress(EMPTY_ADDRESS);
   };
 
   const paymentOption =
     paymentOptions.find((p) => p.id === paymentId) ?? paymentOptions[0];
 
-  const discount = useMemo(() => {
-    if (!paymentOption?.discount) return 0;
-    return subtotal * paymentOption.discount;
-  }, [paymentOption, subtotal]);
-
-  /* Shipping is derived from the subtotal by the same helper the server uses,
-     so the figure shown here and the figure charged cannot drift. */
-  const shippingCost = shippingFor(subtotal);
+  /* Every figure in the summary comes from priceOrder, the same function the
+     orders route charges with, so the two cannot drift. Only the one-time
+     discounts can differ: for an address the server would not discuss in
+     advance, they appear on the confirmation instead of here. */
+  const pricing = priceOrder({
+    subtotal,
+    shipping: shippingChoice,
+    mysteryBox,
+    giftNote,
+    subscriber: preview?.subscriber === true,
+    appInstall: preview?.appInstall === true,
+    paymentRate: paymentOption?.discount ?? 0,
+    paymentLabel: paymentOption?.label ?? null,
+  });
+  const shippingCost = pricing.shippingCost;
+  const total = pricing.total;
   /* Tax was removed from the storefront; the field stays at zero so the
      snapshot and the historical order columns keep the same shape. */
   const tax = 0;
+  // The minimum and free shipping are both about bottles; add-ons never count.
   const belowMinimum = !meetsMinimum(subtotal);
   const toMinimum = amountToMinimum(subtotal);
   const toFreeShipping = amountToFreeShipping(subtotal);
 
-  const total = Math.max(0, subtotal - discount) + shippingCost;
+  const giftNoteText = cleanGiftNote(giftNoteMessage);
+  const giftNoteMissing = giftNote && giftNoteText.length === 0;
+
+  const handleGiftNoteToggle = (checked: boolean) => {
+    setGiftNote(checked);
+    setGiftNoteTouched(false);
+    // Straight to the box they now have to fill in.
+    if (checked) requestAnimationFrame(() => giftNoteField.current?.focus());
+  };
 
   const phoneValid = isValidUsPhone(contact.phone);
 
   const canPlace =
+    !giftNoteMissing &&
     items.length > 0 &&
     contact.email.includes("@") &&
     phoneValid &&
@@ -276,21 +503,25 @@ export default function CheckoutClient() {
     setPlaceError(null);
     setPlacing(true);
 
-    const orderNumber =
-      "BO-" + Math.random().toString(36).slice(2, 10).toUpperCase();
+    const orderNumber = newOrderNumber();
 
-    const snapshot = {
+    const contactOut = {
+      ...contact,
+      phone: toE164Us(contact.phone) ?? contact.phone,
+    };
+
+    /* What the summary showed, for the confirmation page to fall back on if it
+       cannot read the order back from the server. Never sent: the server
+       prices the order itself. */
+    const snapshot: OrderSnapshot = {
       orderNumber,
       placedAt: new Date().toISOString(),
-      contact: { ...contact, phone: toE164Us(contact.phone) ?? contact.phone },
+      contact: contactOut,
       address: { ...address },
-      // Shipping is no longer chosen by the customer. The server forces the
-      // method and a zero cost regardless of what's sent here — this only
-      // keeps the payload shape stable.
       shipping: {
-        id: "standard",
-        label: "Shipping",
-        detail: shippingCost === 0 ? "Free over $500" : "Flat rate",
+        id: shippingChoice,
+        label: SHIPPING_CHOICES[shippingChoice].label,
+        detail: SHIPPING_CHOICES[shippingChoice].detail,
         cost: shippingCost,
       },
       payment: {
@@ -306,13 +537,43 @@ export default function CheckoutClient() {
         price: it.price,
         quantity: it.quantity,
       })),
+      discountLines: pricing.discountLines.map((l) => ({
+        kind: l.kind,
+        label: l.label,
+        amount: l.amount,
+      })),
+      addOns: pricing.addOnLines,
+      giftNoteMessage: giftNote ? giftNoteText : null,
       totals: {
-        subtotal,
-        discount,
+        subtotal: pricing.subtotal,
+        discount: pricing.discount,
         shippingCost,
+        addOns: pricing.addOnsTotal,
         tax,
         total,
       },
+    };
+
+    /* What the server is told: choices only. Which bottles and how many,
+       which shipping method, which add-ons and the card's words, which
+       payment rail. No price, no discount, no eligibility — the route works
+       every figure out from the catalogue and the database. */
+    const order = {
+      orderNumber,
+      contact: contactOut,
+      address: { ...address },
+      shipping: { id: shippingChoice },
+      addOns: {
+        mysteryBox,
+        giftNote,
+        giftNoteMessage: giftNote ? giftNoteText : "",
+      },
+      payment: { id: paymentId },
+      items: items.map((it) => ({
+        id: String(it.id),
+        image: it.image,
+        quantity: it.quantity,
+      })),
     };
 
     // Always write to sessionStorage first as a fallback — the confirmation
@@ -332,7 +593,7 @@ export default function CheckoutClient() {
       const res = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(snapshot),
+        body: JSON.stringify(order),
       });
 
       if (!res.ok) {
@@ -382,27 +643,6 @@ export default function CheckoutClient() {
         : `/checkout/confirmation?order=${encodeURIComponent(orderNumber)}`,
     );
   };
-
-  if (items.length === 0) {
-    return (
-      <main className="bg-bourbon-cream min-h-screen pt-24 sm:pt-32 pb-20 px-4">
-        <div className="max-w-xl mx-auto text-center">
-          <h1 className="font-[family-name:var(--font-playfair)] text-3xl sm:text-4xl font-bold text-bourbon-deep mb-3">
-            Your cart is empty
-          </h1>
-          <p className="text-bourbon-stone mb-8">
-            Add a bottle or two and we&apos;ll get you to checkout.
-          </p>
-          <Link
-            href="/shop"
-            className="inline-flex items-center gap-2 px-8 py-4 bg-bourbon-gold text-bourbon-deep font-semibold tracking-widest uppercase text-xs hover:bg-bourbon-amber transition-colors"
-          >
-            Browse the Shop
-          </Link>
-        </div>
-      </main>
-    );
-  }
 
   return (
     <main className="bg-bourbon-cream min-h-screen pt-24 sm:pt-32 pb-16 sm:pb-20">
@@ -655,9 +895,75 @@ export default function CheckoutClient() {
               </label>
             </section>
 
+            {/* Shipping speed. Two big, plainly priced choices — many of our
+                buyers are older, and a $40 difference must never hide in
+                small print. Native radios underneath, so arrow keys and
+                screen readers treat them as one choice. */}
+            <section className="bg-white border border-bourbon-deep/10 p-5 sm:p-7">
+              <StepHeading n={3} title="Shipping" />
+              <div
+                role="radiogroup"
+                aria-label="Shipping speed"
+                className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+              >
+                {(["standard", "express"] as const).map((choice) => {
+                  const selected = shippingChoice === choice;
+                  const info = SHIPPING_CHOICES[choice];
+                  const cost = shippingCostFor(choice, subtotal);
+                  return (
+                    <label
+                      key={choice}
+                      className={`flex items-start gap-4 p-5 border-2 cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-bourbon-gold has-[:focus-visible]:outline-offset-2 ${
+                        selected
+                          ? "border-bourbon-gold bg-bourbon-gold/5"
+                          : "border-bourbon-deep/15 hover:border-bourbon-deep/40"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="shipping"
+                        value={choice}
+                        checked={selected}
+                        onChange={() => setShippingChoice(choice)}
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden
+                        className={`mt-1 flex items-center justify-center w-6 h-6 rounded-full border-2 shrink-0 ${
+                          selected ? "border-bourbon-gold" : "border-bourbon-deep/30"
+                        }`}
+                      >
+                        {selected && <span className="w-3 h-3 rounded-full bg-bourbon-gold" />}
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span className="text-bourbon-deep text-lg font-bold leading-tight">
+                            {info.short}
+                          </span>
+                          <span className="font-[family-name:var(--font-playfair)] text-xl font-bold text-bourbon-deep whitespace-nowrap tabular-nums">
+                            {cost === 0 ? "Free" : money(cost)}
+                          </span>
+                        </span>
+                        <span className="block text-bourbon-stone text-sm mt-1">
+                          {info.detail}
+                        </span>
+                        <span className="block text-bourbon-stone text-xs mt-1.5">
+                          {choice === "standard"
+                            ? cost === 0
+                              ? `Free on bottles over $${FREE_SHIPPING_THRESHOLD}`
+                              : `Free once your bottles reach $${FREE_SHIPPING_THRESHOLD}`
+                            : "One flat price on any order"}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
             {/* Payment */}
             <section className="bg-white border border-bourbon-deep/10 p-5 sm:p-7">
-              <StepHeading n={3} title="Payment method" />
+              <StepHeading n={4} title="Payment method" />
               <div className="space-y-3">
                 {paymentOptions.map((opt) => {
                   const selected = paymentId === opt.id;
@@ -767,29 +1073,118 @@ export default function CheckoutClient() {
                 ))}
               </ul>
 
-              {/* Totals */}
+              {/* Add-ons. Never pre-ticked: an extra the buyer did not ask for
+                  is a charge they did not agree to. */}
+              <div className="mt-5 pt-5 border-t border-bourbon-deep/10">
+                <p className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-2.5">
+                  Add to your order
+                </p>
+                <ul className="border border-bourbon-gold/40 bg-bourbon-gold/10 divide-y divide-bourbon-gold/25">
+                  <AddOnTick
+                    id="mystery-box"
+                    checked={mysteryBox}
+                    onChange={setMysteryBox}
+                  />
+                  <AddOnTick
+                    id="gift-note"
+                    checked={giftNote}
+                    onChange={handleGiftNoteToggle}
+                  >
+                    {giftNote && (
+                      <div className="animate-fade-in px-3 pb-3.5">
+                        <label
+                          htmlFor="gift-note-message"
+                          className="block text-bourbon-deep text-sm font-semibold mb-1.5"
+                        >
+                          Message for the card
+                        </label>
+                        <textarea
+                          ref={giftNoteField}
+                          id="gift-note-message"
+                          rows={4}
+                          maxLength={GIFT_NOTE_MAX_LENGTH}
+                          required
+                          value={giftNoteMessage}
+                          onChange={(e) => setGiftNoteMessage(e.target.value)}
+                          onBlur={() => setGiftNoteTouched(true)}
+                          placeholder="Happy birthday, Dad. Save me a pour. Love, Sam"
+                          aria-invalid={giftNoteTouched && giftNoteMissing}
+                          aria-describedby="gift-note-help"
+                          /* 16px so iPhones do not zoom the page on focus. */
+                          className={`w-full bg-white border px-3 py-2.5 text-bourbon-deep text-base leading-relaxed resize-y focus:outline-none focus:border-bourbon-gold transition-colors ${
+                            giftNoteTouched && giftNoteMissing
+                              ? "border-red-500"
+                              : "border-bourbon-deep/20"
+                          }`}
+                        />
+                        <div
+                          id="gift-note-help"
+                          className="mt-1 flex items-start justify-between gap-3 text-xs"
+                        >
+                          {giftNoteTouched && giftNoteMissing ? (
+                            <span role="alert" className="text-red-600">
+                              Please write the message for the card.
+                            </span>
+                          ) : (
+                            <span className="text-bourbon-stone">
+                              We write this by hand and tuck it in.
+                            </span>
+                          )}
+                          <span className="text-bourbon-stone tabular-nums whitespace-nowrap">
+                            {giftNoteMessage.length}/{GIFT_NOTE_MAX_LENGTH}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </AddOnTick>
+                </ul>
+              </div>
+
+              {/* Totals: bottles, then each discount on its own line, then
+                  shipping and add-ons, which no discount ever touches. */}
               <div className="mt-5 pt-5 border-t border-bourbon-deep/10 space-y-2 text-sm">
                 <div className="flex items-center justify-between text-bourbon-stone">
                   <span>Subtotal</span>
-                  <span className="text-bourbon-deep">${subtotal.toFixed(2)}</span>
+                  <span className="text-bourbon-deep tabular-nums">{money(subtotal)}</span>
                 </div>
-                {discount > 0 && (
-                  <div className="flex items-center justify-between text-bourbon-gold font-semibold">
-                    <span>Crypto discount ({Math.round(CRYPTO_DISCOUNT_RATE * 100)}%)</span>
-                    <span>−${discount.toFixed(2)}</span>
+                {pricing.discountLines.map((l) => (
+                  <div
+                    key={l.kind}
+                    className="flex items-baseline justify-between gap-3 text-bourbon-gold font-semibold"
+                  >
+                    <span><DiscountLabel label={l.label} /></span>
+                    <span className="whitespace-nowrap tabular-nums">−{money(l.amount)}</span>
                   </div>
-                )}
+                ))}
                 <div className="flex items-center justify-between text-bourbon-stone">
-                  <span>Shipping</span>
+                  <span>{SHIPPING_CHOICES[shippingChoice].label}</span>
                   {shippingCost === 0 ? (
                     <span className="text-bourbon-gold font-semibold">Free</span>
                   ) : (
-                    <span className="text-bourbon-deep">${shippingCost.toFixed(2)}</span>
+                    <span className="text-bourbon-deep tabular-nums">{money(shippingCost)}</span>
                   )}
                 </div>
-                {toFreeShipping > 0 && !belowMinimum && (
-                  <p className="text-bourbon-gold text-xs pt-1">
-                    Add ${toFreeShipping.toFixed(2)} more for free shipping.
+                {shippingChoice === "standard" && toFreeShipping > 0 && !belowMinimum && (
+                  <p className="text-bourbon-gold text-xs">
+                    Add {money(toFreeShipping)} more in bottles for free Regular
+                    shipping.
+                  </p>
+                )}
+                {pricing.addOnLines.map((a) => (
+                  <div
+                    key={a.id}
+                    className="flex items-center justify-between text-bourbon-stone"
+                  >
+                    <span>{a.label}</span>
+                    <span className="text-bourbon-deep tabular-nums">{money(a.price)}</span>
+                  </div>
+                ))}
+                {!preview && (
+                  <p className="pt-1 text-bourbon-stone text-xs leading-relaxed">
+                    Email subscribers get {SUBSCRIBER_DISCOUNT_PERCENT}% off and
+                    app users {APP_INSTALL_DISCOUNT_PERCENT}% off, once each. If
+                    that&apos;s you, it&apos;s applied when you place the order
+                    and shown on your confirmation.
                   </p>
                 )}
               </div>
@@ -833,9 +1228,11 @@ export default function CheckoutClient() {
                   ? "Placing order…"
                   : belowMinimum
                     ? `Add $${toMinimum.toFixed(2)} to continue`
-                    : canPlace
-                      ? `Place Order — $${total.toFixed(2)}`
-                      : "Complete the form to continue"}
+                    : giftNoteMissing
+                      ? "Write your gift note to continue"
+                      : canPlace
+                        ? `Place Order — $${total.toFixed(2)}`
+                        : "Complete the form to continue"}
               </button>
 
               <Link

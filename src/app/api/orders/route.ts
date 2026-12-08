@@ -1,6 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { MIN_ORDER_TOTAL, meetsMinimum, shippingFor } from "@/lib/commerce";
+import { MIN_ORDER_TOTAL, meetsMinimum } from "@/lib/commerce";
 import { Prisma, PaymentMethod, ShippingMethod } from "@prisma/client";
+import {
+  GIFT_NOTE_MAX_LENGTH,
+  SHIPPING_CHOICES,
+  cleanGiftNote,
+  discountAmount,
+  isShippingChoice,
+  priceOrder,
+  type DiscountFlags,
+  type OrderPricing,
+  type ShippingChoice,
+} from "@/lib/order-pricing";
+import {
+  appDeviceIdFrom,
+  oneTimeDiscountsFor,
+} from "@/lib/discount-eligibility";
+import { orderAddOnLines, orderDiscountLines } from "@/lib/order-snapshot";
 import { isValidUsPhone, toE164Us, US_PHONE_ERROR } from "@/lib/phone";
 import { canShipTo, cannotShipMessage } from "@/lib/shipping-states";
 import { issueLoginLink } from "@/lib/login-link";
@@ -19,7 +35,6 @@ import {
   buildSalesOrderEmail,
 } from "@/lib/emails/orderEmails";
 
-type ShippingId = "standard" | "express" | "overnight" | "white-glove";
 type PaymentId =
   "card" | "paypal" | "chime" | "apple-pay" | "crypto" | "zelle" | "cash-app";
 
@@ -33,12 +48,13 @@ const PAYMENT_MAP: Record<PaymentId, PaymentMethod> = {
   "cash-app": "CASH_APP",
 };
 
+/* What the browser is allowed to say. It names choices — which bottles and how
+   many, which shipping method, which add-ons, what the gift card says, which
+   payment rail — and nothing else. Prices, discounts and eligibility are all
+   worked out below; any other field a client sends is ignored. */
 interface IncomingOrderItem {
   id?: string;
-  name?: string;
   image?: string;
-  age?: string | null;
-  price?: number;
   quantity?: number;
 }
 
@@ -54,20 +70,37 @@ interface IncomingOrder {
     postal?: string;
     country?: string;
   };
-  shipping?: { id?: ShippingId; cost?: number };
-  payment?: { id?: PaymentId; discountRate?: number };
+  shipping?: { id?: unknown };
+  addOns?: { mysteryBox?: unknown; giftNote?: unknown; giftNoteMessage?: unknown };
+  payment?: { id?: PaymentId };
   items?: IncomingOrderItem[];
-  totals?: {
-    subtotal?: number;
-    discount?: number;
-    shippingCost?: number;
-    tax?: number;
-    total?: number;
-  };
 }
 
 function badRequest(error: string) {
   return NextResponse.json({ error }, { status: 400 });
+}
+
+const SHIPPING_METHOD: Record<ShippingChoice, ShippingMethod> = {
+  standard: "STANDARD",
+  express: "EXPRESS",
+};
+
+/**
+ * Whether an insert failed on the unique index over `field`. For the one-time
+ * discount columns this means the order lost the race: another order redeemed
+ * that email between our eligibility read and this write.
+ */
+function uniqueConflictOn(err: unknown, field: string): boolean {
+  if (
+    !(err instanceof Prisma.PrismaClientKnownRequestError) ||
+    err.code !== "P2002"
+  ) {
+    return false;
+  }
+  /* `meta.target` lists the fields with the query engine this project uses;
+     a driver adapter nests them elsewhere. Searching the whole of `meta`
+     finds the field name either way. */
+  return JSON.stringify(err.meta ?? {}).includes(field);
 }
 
 export async function POST(req: NextRequest) {
@@ -84,7 +117,6 @@ export async function POST(req: NextRequest) {
   const address = body.address;
   const payment = body.payment;
   const items = body.items ?? [];
-  const totals = body.totals;
 
   if (!orderNumber) return badRequest("Missing orderNumber.");
   if (!email || !email.includes("@"))
@@ -119,19 +151,40 @@ export async function POST(req: NextRequest) {
   if (!canShipTo(address.region)) {
     return badRequest(cannotShipMessage(address.region));
   }
-  // Shipping is no longer selectable and is always free, so nothing about it
-  // is validated against the request any more — see below where it's forced.
+  /* Regular or Express. A request with no choice at all is Regular — a page
+     loaded before Express existed sends "standard" or nothing, and that is
+     what its buyer was shown. Anything else is refused rather than guessed:
+     the two methods differ by $40. */
+  const rawShipping = body.shipping?.id;
+  if (rawShipping !== undefined && !isShippingChoice(rawShipping)) {
+    return badRequest("Please choose Regular or Express shipping.");
+  }
+  const shippingChoice: ShippingChoice = isShippingChoice(rawShipping)
+    ? rawShipping
+    : "standard";
+  const shippingMethod: ShippingMethod = SHIPPING_METHOD[shippingChoice];
+
+  /* Add-ons are yes/no choices; their prices come from order-pricing.ts. The
+     gift note's message is required while it is ticked, because a card with
+     nothing to write on it is a support ticket. */
+  const mysteryBox = body.addOns?.mysteryBox === true;
+  const giftNote = body.addOns?.giftNote === true;
+  const giftNoteMessage = giftNote ? cleanGiftNote(body.addOns?.giftNoteMessage) : "";
+  if (giftNote && !giftNoteMessage) {
+    return badRequest("Please write the message for your gift note.");
+  }
+  if (giftNoteMessage.length > GIFT_NOTE_MAX_LENGTH) {
+    return badRequest(
+      `Gift note messages can be up to ${GIFT_NOTE_MAX_LENGTH} characters.`,
+    );
+  }
+
   if (!payment?.id) {
     return badRequest("Invalid payment method.");
   }
   if (!Array.isArray(items) || items.length === 0) {
     return badRequest("Order must contain at least one item.");
   }
-
-  // Forced, not read from the request: every order ships free under the one
-  // remaining method. The column stays so historical orders keep their real
-  // carrier and charge.
-  const shippingMethod: ShippingMethod = "STANDARD";
 
   // Resolve the payment rail from the database, not from the request. This is
   // what makes the discount trustworthy: the client tells us WHICH method was
@@ -186,7 +239,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const resolvedLines = [];
+  const resolvedLines: {
+    productId: string;
+    productName: string;
+    productImage: string;
+    ageLabel: string | null;
+    unitPrice: number;
+    quantity: number;
+    isCase: boolean;
+  }[] = [];
   for (const line of parsedLines) {
     const product = productById.get(line.productId)!;
 
@@ -218,17 +279,16 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Round to cents at each step so the stored figures add up exactly.
-  const round2 = (n: number) => Math.round(n * 100) / 100;
-  const computedSubtotal = round2(
-    resolvedLines.reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
-  );
-  const computedDiscount = round2(computedSubtotal * resolvedDiscountRate);
-  // Shipping and tax are both zero now; kept explicit so the arithmetic below
-  // stays obvious if either ever comes back.
-  /* Shipping and the order minimum are both enforced here, from the
-     server-computed subtotal. The client sends figures for display only —
-     trusting them would let anyone post a $1 order with free shipping. */
+  // Whole cents, so the stored figures add up exactly. Bottles only: add-ons
+  // are not part of the subtotal.
+  const computedSubtotal =
+    resolvedLines.reduce(
+      (sum, l) => sum + Math.round(l.unitPrice * 100) * l.quantity,
+      0,
+    ) / 100;
+  /* The order minimum is enforced here, from the server-computed bottle
+     subtotal — add-ons do not count toward it. Trusting the browser would let
+     anyone post a $1 order. */
   if (!meetsMinimum(computedSubtotal)) {
     return NextResponse.json(
       {
@@ -238,25 +298,25 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const computedShipping = shippingFor(computedSubtotal);
-  const computedTax = 0;
-  const computedTotal = round2(
-    Math.max(0, computedSubtotal - computedDiscount) +
-      computedShipping +
-      computedTax,
-  );
+  /* The one-time discounts, read from the database for this email. Nothing
+     the browser says about them is consulted — it is not even sent. */
+  const emailKey = email.toLowerCase();
+  const earned = await oneTimeDiscountsFor(emailKey, appDeviceIdFrom(req));
 
-  // The client's own figures are ignored, but a mismatch means the buyer was
-  // shown a different price than they're being charged — worth knowing about.
-  const clientTotal = Number(totals?.total ?? NaN);
-  if (
-    Number.isFinite(clientTotal) &&
-    Math.abs(clientTotal - computedTotal) >= 0.01
-  ) {
-    console.warn(
-      `[orders] total mismatch on ${orderNumber}: client sent ${clientTotal}, server computed ${computedTotal}`,
-    );
-  }
+  // Tax was removed from the storefront; new orders store 0.
+  const computedTax = 0;
+  const price = (flags: DiscountFlags): OrderPricing =>
+    priceOrder({
+      subtotal: computedSubtotal,
+      shipping: shippingChoice,
+      mysteryBox,
+      giftNote,
+      subscriber: flags.subscriber,
+      appInstall: flags.appInstall,
+      // Rate comes from the PaymentOption row, never from the request body.
+      paymentRate: resolvedDiscountRate,
+      paymentLabel: option.label,
+    });
 
   // First order for an email address creates the account. Later orders refresh
   // the prefill details. Never fatal: an account problem must not cost an order.
@@ -277,8 +337,12 @@ export async function POST(req: NextRequest) {
     console.error("[orders] could not attach customer account:", err);
   }
 
-  try {
-    const createdOrder = await prisma.order.create({
+  const createOrder = (pricing: OrderPricing) => {
+    const subscriberDiscount = discountAmount(pricing, "subscriber");
+    const appInstallDiscount = discountAmount(pricing, "app-install");
+    const mysteryBoxLine = pricing.addOnLines.find((a) => a.id === "mystery-box");
+    const giftNoteLine = pricing.addOnLines.find((a) => a.id === "gift-note");
+    return prisma.order.create({
       data: {
         orderNumber,
         status: "PENDING",
@@ -293,8 +357,9 @@ export async function POST(req: NextRequest) {
         postal: address.postal!.trim(),
         country: address.country!.trim(),
         shippingMethod,
-        // Computed from the server's own subtotal, never taken from the client.
-        shippingCost: new Prisma.Decimal(computedShipping),
+        // Computed from the server's own bottle subtotal and the chosen
+        // method, never taken from the client.
+        shippingCost: new Prisma.Decimal(pricing.shippingCost),
         paymentMethod,
         // Rate comes from the PaymentOption row, never from the request body.
         discountRate: new Prisma.Decimal(resolvedDiscountRate),
@@ -308,12 +373,26 @@ export async function POST(req: NextRequest) {
         paymentOptionKey: option.key,
         paymentLabel: option.label,
         // Every figure below is computed from the catalogue above.
-        subtotal: new Prisma.Decimal(computedSubtotal),
-        discount: new Prisma.Decimal(computedDiscount),
+        subtotal: new Prisma.Decimal(pricing.subtotal),
+        discount: new Prisma.Decimal(pricing.discount),
+        discountReason: pricing.discountReason,
+        subscriberDiscount: new Prisma.Decimal(subscriberDiscount),
+        appInstallDiscount: new Prisma.Decimal(appInstallDiscount),
+        /* Spending a one-time discount. These columns are unique, so if
+           another order for this email got there first the insert fails and
+           the loop below re-prices without it. Only set when the line was
+           actually worth something. */
+        subscriberDiscountEmail: subscriberDiscount > 0 ? emailKey : null,
+        appInstallDiscountEmail: appInstallDiscount > 0 ? emailKey : null,
+        mysteryBoxPrice: mysteryBoxLine
+          ? new Prisma.Decimal(mysteryBoxLine.price)
+          : null,
+        giftNotePrice: giftNoteLine ? new Prisma.Decimal(giftNoteLine.price) : null,
+        giftNoteMessage: giftNoteLine ? giftNoteMessage : null,
         // Tax removed from the storefront — the column stays so historical
         // orders keep their figures, but new orders are always 0.
         tax: new Prisma.Decimal(computedTax),
-        total: new Prisma.Decimal(computedTotal),
+        total: new Prisma.Decimal(pricing.total),
         items: {
           create: resolvedLines.map((l) => ({
             productId: l.productId,
@@ -331,6 +410,35 @@ export async function POST(req: NextRequest) {
       // order rather than making a second round trip for rows we just wrote.
       include: { items: true },
     });
+  };
+
+  try {
+    /* Two quick orders for one email can both read "unused" above. The unique
+       redemption columns settle it: the second insert fails on the one it
+       lost, and is re-priced and retried without that discount. Nothing has
+       been written when an insert fails, so a retry cannot double anything. */
+    const flags: DiscountFlags = { ...earned };
+    let pricing = price(flags);
+    let createdOrder: Awaited<ReturnType<typeof createOrder>> | null = null;
+    for (let attempt = 0; attempt < 3 && !createdOrder; attempt++) {
+      try {
+        createdOrder = await createOrder(pricing);
+      } catch (err) {
+        if (flags.subscriber && uniqueConflictOn(err, "subscriberDiscountEmail")) {
+          flags.subscriber = false;
+        } else if (
+          flags.appInstall &&
+          uniqueConflictOn(err, "appInstallDiscountEmail")
+        ) {
+          flags.appInstall = false;
+        } else {
+          throw err;
+        }
+        pricing = price(flags);
+      }
+    }
+    if (!createdOrder) throw new Error("order insert did not settle");
+    const computedTotal = pricing.total;
 
     /* Buying is how most people join the list. Awaited rather than fired off,
        so the write lands before the response and the address is on the list by
@@ -349,9 +457,14 @@ export async function POST(req: NextRequest) {
       title: `New order ${orderNumber} - $${computedTotal.toFixed(2)}`,
       message: [
         `${address.fullName!.trim()} · ${email}`,
-        `${resolvedLines.length} item${resolvedLines.length === 1 ? "" : "s"} · ${option.label}`,
+        `${resolvedLines.length} item${resolvedLines.length === 1 ? "" : "s"} · ${option.label} · ${SHIPPING_CHOICES[shippingChoice].label}`,
         listResult === "added" ? "New to the mailing list" : null,
         resolvedLines.map((l) => `${l.quantity}x ${l.productName}`).join(", "),
+        // What the packer must add, so it is seen before the order is opened.
+        pricing.addOnLines.length
+          ? `Add-ons: ${pricing.addOnLines.map((a) => a.label).join(", ")}`
+          : null,
+        pricing.discountReason ? `Discounts: ${pricing.discountReason}` : null,
       ]
         .filter((line): line is string => Boolean(line))
         .join("\n"),
@@ -388,8 +501,7 @@ export async function POST(req: NextRequest) {
           postal: address.postal!.trim(),
           country: address.country!.trim(),
         },
-        // No shippingMethodLabel: shipping is free and no longer shown to the
-        // customer, so the email omits the delivery block entirely.
+        shippingMethodLabel: SHIPPING_CHOICES[shippingChoice].label,
         // Label comes from the resolved rail, so a newly added method works in
         // email without a code change. Instructions are deliberately NOT passed:
         // payment details are issued per order to the signed-in dashboard and
@@ -404,10 +516,17 @@ export async function POST(req: NextRequest) {
           unitPrice: l.unitPrice,
           image: l.productImage,
         })),
+        /* Read back off the row just written, through the same helpers the
+           confirmation page, invoice and admin use, so all of them name and
+           price every line identically. */
+        discountLines: orderDiscountLines(createdOrder),
+        addOns: orderAddOnLines(createdOrder),
+        giftNoteMessage: createdOrder.giftNoteMessage,
         totals: {
-          subtotal: computedSubtotal,
-          discount: computedDiscount,
-          shippingCost: computedShipping,
+          subtotal: pricing.subtotal,
+          discount: pricing.discount,
+          shippingCost: pricing.shippingCost,
+          addOns: pricing.addOnsTotal,
           tax: computedTax,
           total: computedTotal,
         },
@@ -510,8 +629,13 @@ export async function POST(req: NextRequest) {
       err instanceof Prisma.PrismaClientKnownRequestError &&
       err.code === "P2002"
     ) {
+      console.error("[POST /api/orders] unique conflict:", err.meta);
       return NextResponse.json(
-        { error: "Order number already exists." },
+        {
+          error: uniqueConflictOn(err, "orderNumber")
+            ? "Order number already exists."
+            : "Could not save order. Please try again.",
+        },
         { status: 409 },
       );
     }

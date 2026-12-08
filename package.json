@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "check:sitemap": "tsx scripts/check-sitemap.ts",
+    "check:pricing": "tsx scripts/check-order-pricing.ts",
     "preview:follow-ups": "tsx scripts/follow-up-preview.ts",
     "seo:urls": "node scripts/seo/urls-csv.mjs"
   },
