@@ -24,13 +24,14 @@ import {
   DASHBOARD_CHAT_EVENT,
   isDashboardChatOpen,
 } from "@/lib/dashboard-chat-signal";
+import { APP_INSTALL_DISCOUNT_PERCENT } from "@/lib/order-pricing";
 
 const DELAY_MS = INSTALL_PROMPT_DELAY_MS;
 
 export default function InstallPrompt() {
   /* Mounted from the root layout, which is outside SiteChrome's admin branch,
-     so without this the operator was shown a "save 5% on every order" install
-     card over their own tools — and on the chat page it sat on top of the
+     so without this the operator was shown a "10% off" install card over
+     their own tools — and on the chat page it sat on top of the
      composer. */
   const pathname = usePathname();
   const [visible, setVisible] = useState(false);
@@ -245,12 +246,12 @@ export default function InstallPrompt() {
               className="font-[family-name:var(--font-playfair)] text-bourbon-deep text-base font-bold leading-snug"
             >
               {headline}
-              {/* Marketing copy only — nothing is issued or redeemable here,
-                  matching how the newsletter popup states its 10%. */}
+              {/* The real one-time app discount checkout applies: same
+                  number, from the same constant, so the two cannot drift. */}
               {showOffer && (
                 <span className="text-bourbon-gold">
                   {" "}
-                  — save 5% on every order
+                  — {APP_INSTALL_DISCOUNT_PERCENT}% off your next order
                 </span>
               )}
             </h3>
