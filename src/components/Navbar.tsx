@@ -8,6 +8,7 @@ import SearchOverlay from "./SearchOverlay";
 import ShippingTermsBar from "./ShippingTermsBar";
 import InstallButton from "./InstallButton";
 import { UNREAD_EVENT, publishUnreadCount } from "@/lib/unread-signal";
+import { VISITOR_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
 
 const navLinks = [
   { name: "Home", href: "/" },
@@ -54,7 +55,7 @@ export default function Navbar() {
       /* Hidden tab: skip. Beyond saving the query, this endpoint doubles as
          the presence heartbeat the operator reads as "Customer online", and a
          tab left open behind a laptop lid is not someone at the screen. */
-      if (document.visibilityState === "hidden" || knownSignedOut) return;
+      if (!isSomeoneHere(VISITOR_IDLE_MS) || knownSignedOut) return;
       try {
         const res = await fetch("/api/account/unread", { cache: "no-store" });
         if (!res.ok) return;
@@ -76,14 +77,11 @@ export default function Navbar() {
        one while they sit on a page. */
     const timer = window.setInterval(load, 20_000);
     // Coming back to the tab is the moment a stale badge is most obvious.
-    const onVisible = () => {
-      if (document.visibilityState === "visible") load();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    const stopReturn = onReturn(load, VISITOR_IDLE_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      stopReturn();
     };
   }, [pathname]);
 

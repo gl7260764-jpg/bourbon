@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { logout } from "./login/actions";
 import type { AdminBadgeCounts } from "@/lib/admin-badges";
+import { ADMIN_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
 
 const NAV = [
   {
@@ -134,7 +135,7 @@ export default function AdminSidebar() {
     const load = async () => {
       // A backgrounded tab is not someone at the desk: skipping the poll keeps
       // it out of the presence stamp as well as saving the query.
-      if (document.visibilityState === "hidden") return;
+      if (!isSomeoneHere(ADMIN_IDLE_MS)) return;
       try {
         const res = await fetch("/api/admin/badges", { cache: "no-store" });
         if (!res.ok) return;
@@ -147,14 +148,11 @@ export default function AdminSidebar() {
     load();
     const timer = window.setInterval(load, BADGE_POLL_MS);
     // Returning to the tab is exactly when a stale count is most obvious.
-    const onVisible = () => {
-      if (document.visibilityState === "visible") load();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    const stopReturn = onReturn(load, ADMIN_IDLE_MS);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      stopReturn();
     };
     // Re-read on navigation: opening an inbox clears its badge server-side.
   }, [pathname]);

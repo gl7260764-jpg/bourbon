@@ -17,12 +17,18 @@ import {
   LAUNCHER_SIZE,
   useDraggableLauncher,
 } from "@/lib/use-draggable-launcher";
+import { VISITOR_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
 
 /** One per third of the halo cycle, so the waves are evenly spaced. */
 const HALO_WAVES = [0, 1, 2];
 const HALO_CYCLE_S = 2.8;
 
 const POLL_INTERVAL_MS = 4000;
+/* Before the visitor has written anything there are no messages to fetch,
+   only whether we are at the desk, and that can be a minute old. The widget
+   opens itself on every first visit, so polling at the message pace here was
+   a server call every 4s from nearly every open tab. */
+const PRESENCE_ONLY_MS = 60_000;
 
 /* The launcher teaser is a one-time nudge, not a recurring interruption: once
    someone has seen it — or opened the chat — it does not come back on this
@@ -77,6 +83,11 @@ export default function ChatWidget() {
   const router = useRouter();
 
   const lastIdRef = useRef<string | null>(null);
+  /* Whether this device has a thread yet: until it does, the open widget only
+     refreshes presence (PRESENCE_ONLY_MS). Set by the poll's answer, and at
+     once when the visitor sends, so a reply is picked up at the message pace. */
+  const hasThreadRef = useRef(false);
+  const lastPollAtRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Once the visitor opens/closes the widget themselves, stop auto-opening it.
   const userInteractedRef = useRef(false);
@@ -97,18 +108,23 @@ export default function ChatWidget() {
     if (!open) return;
     let cancelled = false;
 
-    const poll = async () => {
-      if (document.visibilityState === "hidden") return;
+    const poll = async (force = false) => {
+      if (!isSomeoneHere(VISITOR_IDLE_MS)) return;
+      const sinceLast = Date.now() - lastPollAtRef.current;
+      if (!force && !hasThreadRef.current && sinceLast < PRESENCE_ONLY_MS) return;
+      lastPollAtRef.current = Date.now();
       try {
         const after = lastIdRef.current;
         const url = after ? `/api/chat/poll?after=${after}` : "/api/chat/poll";
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as {
+          conversationId?: string | null;
           messages: ChatMessage[];
           adminTyping?: boolean;
           adminOnline?: boolean;
         };
+        if (data.conversationId) hasThreadRef.current = true;
         setAdminTyping(Boolean(data.adminTyping));
         setAdminOnline(Boolean(data.adminOnline));
         if (data.messages?.length) {
@@ -120,11 +136,14 @@ export default function ChatWidget() {
       }
     };
 
-    poll();
-    const timer = setInterval(poll, POLL_INTERVAL_MS);
+    void poll(true);
+    const timer = setInterval(() => void poll(), POLL_INTERVAL_MS);
+    // Back at the screen after a pause: catch up now, not on the next tick.
+    const stopReturn = onReturn(() => void poll(true), VISITOR_IDLE_MS);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      stopReturn();
     };
   }, [open, mergeMessages]);
 
@@ -132,8 +151,8 @@ export default function ChatWidget() {
   // the admin replies. Lighter cadence, only after a conversation exists.
   useEffect(() => {
     if (open || !lastIdRef.current) return;
-    const timer = setInterval(async () => {
-      if (document.visibilityState === "hidden") return;
+    const check = async () => {
+      if (!isSomeoneHere(VISITOR_IDLE_MS) || !lastIdRef.current) return;
       try {
         const res = await fetch(`/api/chat/poll?after=${lastIdRef.current}`, {
           cache: "no-store",
@@ -150,8 +169,13 @@ export default function ChatWidget() {
       } catch {
         /* ignore */
       }
-    }, POLL_INTERVAL_MS * 2);
-    return () => clearInterval(timer);
+    };
+    const timer = setInterval(() => void check(), POLL_INTERVAL_MS * 2);
+    const stopReturn = onReturn(() => void check(), VISITOR_IDLE_MS);
+    return () => {
+      clearInterval(timer);
+      stopReturn();
+    };
   }, [open, mergeMessages]);
 
   // Keep the latest message in view (also while the greeting types itself out).
@@ -247,6 +271,7 @@ export default function ChatWidget() {
           createdAt: new Date().toISOString(),
         },
       ]);
+      hasThreadRef.current = true;
       setEmailCaptured(true);
       setLinkNote(
         data.linkSent
@@ -288,6 +313,7 @@ export default function ChatWidget() {
           prev.map((m) => (m.id === optimistic.id ? data.message : m)),
         );
         lastIdRef.current = data.message.id;
+        hasThreadRef.current = true;
       }
     } catch {
       /* leave the optimistic message; next poll will reconcile */

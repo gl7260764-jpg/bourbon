@@ -25,6 +25,7 @@ import {
   type MessageAction,
 } from "@/components/chat/MessageActions";
 import { CHAT_DOCUMENT_ACCEPT, documentTypeFor, MAX_CHAT_DOCUMENT_BYTES } from "@/lib/chat-files";
+import { ADMIN_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
 
 const LIST_POLL_MS = 4000;
 const THREAD_POLL_MS = 3000;
@@ -104,12 +105,17 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
   // Poll the inbox list.
   useEffect(() => {
     const run = async () => {
-      if (document.visibilityState === "hidden") return;
+      // A tab nobody is at, hidden or left open, stops asking.
+      if (!isSomeoneHere(ADMIN_IDLE_MS)) return;
       await loadList();
     };
     run();
     const timer = setInterval(run, LIST_POLL_MS);
-    return () => clearInterval(timer);
+    const stopReturn = onReturn(() => void loadList(), ADMIN_IDLE_MS);
+    return () => {
+      clearInterval(timer);
+      stopReturn();
+    };
   }, [loadList]);
 
   /* Pushed, not replaced: on a phone the list and the thread are two screens,
@@ -558,7 +564,7 @@ function Thread({
   // Incrementally poll for new messages.
   useEffect(() => {
     const run = async () => {
-      if (document.visibilityState === "hidden") return;
+      if (!isSomeoneHere(ADMIN_IDLE_MS)) return;
       try {
         pollCountRef.current += 1;
         const full = pollCountRef.current % FULL_SYNC_EVERY === 0;
@@ -599,7 +605,11 @@ function Thread({
       }
     };
     const timer = setInterval(run, THREAD_POLL_MS);
-    return () => clearInterval(timer);
+    const stopReturn = onReturn(() => void run(), ADMIN_IDLE_MS);
+    return () => {
+      clearInterval(timer);
+      stopReturn();
+    };
   }, [conversationId]);
 
   // Keep the latest message in view.

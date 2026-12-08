@@ -29,6 +29,7 @@ import {
   documentTypeFor,
   MAX_CHAT_DOCUMENT_BYTES,
 } from "@/lib/chat-files";
+import { ADMIN_IDLE_MS, VISITOR_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
 
 /* WhatsApp-shaped thread for one order. Text, images, voice notes and
    documents; reply, copy, edit and delete from a swipe, a long press or the
@@ -205,15 +206,18 @@ export default function OrderChat({
     const first = window.setTimeout(() => void load(), 0);
     /* Two cadences: the slow one is the message fallback, the fast one keeps
        typing and online status honest now that Pusher is returning 401. */
+    const idleMs = me === "ADMIN" ? ADMIN_IDLE_MS : VISITOR_IDLE_MS;
     const id = window.setInterval(() => {
-      // Don't poll a tab nobody is looking at.
-      if (document.visibilityState === "visible") void load();
+      // Don't poll a tab nobody is at: hidden, or left open with no one using it.
+      if (isSomeoneHere(idleMs)) void load();
     }, PRESENCE_POLL_MS);
+    const stopReturn = onReturn(() => void load(), idleMs);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(id);
+      stopReturn();
     };
-  }, [load]);
+  }, [load, me]);
 
   /* Live delivery over Pusher. Loaded dynamically so the ~40KB client is only
      fetched by someone who actually opens a thread, rather than by every
