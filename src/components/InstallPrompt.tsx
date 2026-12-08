@@ -188,10 +188,11 @@ export default function InstallPrompt() {
        has to make before continuing: no backdrop, no scroll lock, no focus
        trap, and the page stays fully interactive behind it. It is an <aside>
        rather than role="dialog" because a dialog that neither traps focus nor
-       blocks the page misdescribes itself to a screen reader. */
+       blocks the page misdescribes itself to a screen reader. Stands on top of
+       the cart bar when there is one (--cart-bar-h, globals.css). */
     <aside
       aria-labelledby="install-popup-title"
-      className="animate-fade-up fixed inset-x-0 bottom-0 z-[60] p-3 sm:p-4 pointer-events-none flex justify-center"
+      className="animate-fade-up fixed inset-x-0 bottom-[var(--cart-bar-h,0px)] z-[60] p-3 sm:p-4 pointer-events-none flex justify-center"
     >
       <div
         className="pointer-events-auto relative w-full sm:max-w-md bg-white shadow-2xl shadow-black/30 border border-bourbon-deep/10 overflow-hidden

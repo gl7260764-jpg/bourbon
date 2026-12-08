@@ -15,9 +15,11 @@ import {
 } from "@/lib/install-prompt-signal";
 import {
   LAUNCHER_SIZE,
+  launcherTop,
   useDraggableLauncher,
 } from "@/lib/use-draggable-launcher";
 import { VISITOR_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
+import { useCart } from "./CartContext";
 
 /** One per third of the halo cycle, so the waves are evenly spaced. */
 const HALO_WAVES = [0, 1, 2];
@@ -344,6 +346,10 @@ export default function ChatWidget() {
 
   const { position, side, dragging, consumeDrag, dragHandlers } =
     useDraggableLauncher();
+  /* The bubble stacks above the cart drawer, in the corner where the drawer
+     keeps its Checkout button, and covered part of it. It steps aside while
+     the drawer is open, as the cart bar does. */
+  const { isOpen: cartOpen } = useCart();
 
   const [teaser, setTeaser] = useState(false);
   const [bannerUp, setBannerUp] = useState(false);
@@ -412,7 +418,7 @@ export default function ChatWidget() {
   return (
     <>
       {/* Launcher bubble */}
-      {!open && (
+      {!open && !cartOpen && (
         /* The wrapper IS the bubble's box, so dragging moves one thing and the
            teaser hangs off whichever side has room. Positioned by left/top only
            once it has been moved; until then it keeps the plain corner offsets,
@@ -423,13 +429,14 @@ export default function ChatWidget() {
             position
               ? {
                   left: position.x,
-                  top: position.y,
+                  top: launcherTop(position.y),
                   width: LAUNCHER_SIZE,
                   height: LAUNCHER_SIZE,
                 }
               : {
                   right: 20,
-                  bottom: 20,
+                  /* Rides above the cart bar while there is one. */
+                  bottom: "calc(20px + var(--cart-bar-h, 0px))",
                   width: LAUNCHER_SIZE,
                   height: LAUNCHER_SIZE,
                 }
@@ -525,8 +532,9 @@ export default function ChatWidget() {
       {open && (
         <div
           /* Opens on the side the bubble was left on, so the panel does not
-             fly across the screen from the control that summoned it. */
-          className={`fixed bottom-5 z-[90] flex h-[min(34rem,calc(100vh-2.5rem))] w-[min(24rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-xl border border-bourbon-gold/30 bg-bourbon-dark shadow-2xl shadow-black/40 ${
+             fly across the screen from the control that summoned it. Sits
+             above the cart bar, and gives up that much height for it. */
+          className={`fixed bottom-[calc(1.25rem+var(--cart-bar-h,0px))] z-[90] flex h-[min(34rem,calc(100vh-2.5rem-var(--cart-bar-h,0px)))] w-[min(24rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-xl border border-bourbon-gold/30 bg-bourbon-dark shadow-2xl shadow-black/40 ${
             side === "left" ? "left-5" : "right-5"
           }`}
         >

@@ -222,8 +222,9 @@ export default function Hero() {
       </div>
 
       {/* ---- Copy ---- */}
-      {/* pb clears the bottle ledger on lg and the fixed chat launcher below it. */}
-      <div className="relative z-10 mx-auto flex min-h-[100svh] max-w-7xl flex-col items-center justify-center px-4 pt-28 pb-24 text-center sm:px-6 lg:px-8 lg:pb-28">
+      {/* pb clears the bottle ledger on lg and the fixed chat launcher below it,
+          and the cart bar under both when there is one. */}
+      <div className="relative z-10 mx-auto flex min-h-[100svh] max-w-7xl flex-col items-center justify-center px-4 pt-28 pb-[calc(6rem+var(--cart-bar-h,0px))] text-center sm:px-6 lg:px-8 lg:pb-[calc(7rem+var(--cart-bar-h,0px))]">
         <div className="max-w-2xl lg:max-w-4xl">
           {/* The page's only h1. It was an <h2> under a hidden, keyword-stuffed
               h1 in page.tsx — search engines weight the visible primary
@@ -271,7 +272,9 @@ export default function Hero() {
       </div>
 
       {/* ---- Bottle ledger ---- */}
-      <div className="absolute inset-x-0 bottom-0 z-10 hidden border-t border-bourbon-cream/10 bg-bourbon-deep/40 backdrop-blur-sm lg:block">
+      {/* Sits on the cart bar rather than behind it, so the first screen still
+          shows it whole. */}
+      <div className="absolute inset-x-0 bottom-[var(--cart-bar-h,0px)] z-10 hidden border-t border-bourbon-cream/10 bg-bourbon-deep/40 backdrop-blur-sm lg:block">
         <div className="mx-auto grid max-w-7xl grid-cols-4 px-8">
           {bottles.map((b, i) => (
             <Link

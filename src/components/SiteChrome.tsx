@@ -7,6 +7,7 @@ import AgeVerification from "./AgeVerification";
 import Navbar from "./Navbar";
 import { TERMS_BAR_HEIGHT } from "./ShippingTermsBar";
 import CartDrawer from "./CartDrawer";
+import CartBar from "./CartBar";
 import Footer from "./Footer";
 import PushManager from "./PushManager";
 import Analytics from "./Analytics";
@@ -42,6 +43,8 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
         {!isHome && <div className={TERMS_BAR_HEIGHT} aria-hidden="true" />}
         {children}
         <Footer />
+        {/* After the footer: it puts its spacer in the page flow there. */}
+        <CartBar />
         <ChatWidget />
         <EmailCapturePopup />
       </ToastProvider>

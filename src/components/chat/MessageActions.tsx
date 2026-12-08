@@ -432,7 +432,7 @@ export function chatToast(message: string) {
   el.textContent = message;
   el.setAttribute("role", "status");
   el.className =
-    "fixed bottom-6 left-1/2 z-[220] -translate-x-1/2 rounded-full bg-bourbon-deep px-4 py-2 text-xs font-medium text-white shadow-lg pointer-events-none";
+    "fixed bottom-[calc(1.5rem+var(--cart-bar-h,0px))] left-1/2 z-[220] -translate-x-1/2 rounded-full bg-bourbon-deep px-4 py-2 text-xs font-medium text-white shadow-lg pointer-events-none";
   document.body.appendChild(el);
   window.setTimeout(() => el.remove(), 1400);
 }

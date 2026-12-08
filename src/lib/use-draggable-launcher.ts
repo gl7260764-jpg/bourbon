@@ -48,6 +48,17 @@ function clamp(point: LauncherPoint): LauncherPoint {
   };
 }
 
+/**
+ * The launcher's `top`, as CSS. A stored spot is clamped against the bare
+ * window above; this also keeps it clear of the cart bar along the bottom edge,
+ * which publishes its height as --cart-bar-h (see globals.css). Done in CSS
+ * rather than in `clamp` so the bubble rises with the bar and settles back when
+ * it goes, without the spot someone chose being rewritten in storage.
+ */
+export function launcherTop(y: number): string {
+  return `min(${y}px, calc(100% - ${LAUNCHER_SIZE + MARGIN}px - var(--cart-bar-h, 0px)))`;
+}
+
 function snapToSide(point: LauncherPoint): LauncherPoint {
   const { maxX } = limits();
   const pastHalfway = point.x + LAUNCHER_SIZE / 2 < window.innerWidth / 2;

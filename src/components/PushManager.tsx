@@ -170,7 +170,7 @@ export default function PushManager() {
 
   return (
     <div
-      className="animate-fade-up fixed bottom-4 inset-x-4 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-w-sm z-[60]"
+      className="animate-fade-up fixed bottom-[calc(1rem+var(--cart-bar-h,0px))] inset-x-4 sm:inset-x-auto sm:right-4 sm:max-w-sm z-[60]"
       role="dialog"
       aria-label="Enable notifications"
     >

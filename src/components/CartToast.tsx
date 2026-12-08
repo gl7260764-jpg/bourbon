@@ -47,8 +47,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      {/* Toast container */}
-      <div className="fixed bottom-4 right-4 left-4 sm:left-auto sm:bottom-6 sm:right-6 z-[90] flex flex-col gap-3 pointer-events-none">
+      {/* Toast container. Above the cart bar, which slides up with the very
+          toast that announces the first bottle. */}
+      <div className="fixed bottom-[calc(1rem+var(--cart-bar-h,0px))] right-4 left-4 sm:left-auto sm:bottom-[calc(1.5rem+var(--cart-bar-h,0px))] sm:right-6 z-[90] flex flex-col gap-3 pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
