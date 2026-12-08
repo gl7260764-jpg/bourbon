@@ -1,34 +1,29 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import {
-  DTC_RESEARCH_AS_OF,
-  RESTRICTED_STATES,
-  SHIPPABLE_STATES,
-} from "@/lib/shipping-states";
 import { EXPRESS_SHIPPING_COST } from "@/lib/commerce";
 import { SHIPPING_CHOICES } from "@/lib/order-pricing";
 
 export const metadata: Metadata = {
-  title: "Bourbon Shipping & Delivery — State Restrictions | Bourbon & Oak",
+  title: "Bourbon Shipping & Delivery to All 50 States | Bourbon & Oak",
   description:
-    "Which states we can ship bourbon to, and why the list is short — spirits shipping rules by state, transit times, a $100 order minimum and free shipping over $500.",
+    "We ship Kentucky bourbon to all 50 states and DC — Regular or 24–48 hour Express, adult signature on delivery, a $100 order minimum and free shipping over $500.",
   alternates: { canonical: "/shipping" },
   openGraph: {
-    title: "Bourbon Shipping & Delivery — State Restrictions",
+    title: "Bourbon Shipping & Delivery to All 50 States",
     description:
-      "How we ship Kentucky bourbon — state-by-state rules, transit times, $100 minimum order and free shipping over $500.",
+      "How we ship Kentucky bourbon to all 50 states and DC — transit times, $100 minimum order and free shipping over $500.",
     type: "website",
     url: "/shipping",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Bourbon Shipping & Delivery — State Restrictions",
+    title: "Bourbon Shipping & Delivery to All 50 States",
     description:
-      "How we ship Kentucky bourbon — state restrictions, age verification, $100 minimum order, free shipping over $500.",
+      "How we ship Kentucky bourbon to all 50 states — age verification, $100 minimum order, free shipping over $500.",
   },
   keywords: [
     "ship bourbon to my state",
-    "bourbon shipping restrictions by state",
+    "bourbon shipping to all 50 states",
     "alcohol shipping age verification",
     "can you mail bourbon",
     "free bourbon shipping",
@@ -49,9 +44,8 @@ export default function ShippingPage() {
         </h1>
         <div className="w-20 h-0.5 bg-bourbon-gold mb-5" />
         <p className="text-bourbon-stone max-w-2xl text-base sm:text-lg leading-relaxed">
-          Bourbon &amp; Oak ships Kentucky bourbon to the{" "}
-          {SHIPPABLE_STATES.length} U.S. jurisdictions where a licensed retailer
-          may send distilled spirits direct to a consumer. Orders start at $100,
+          Bourbon &amp; Oak ships Kentucky bourbon to all 50 states and
+          Washington, DC. Orders start at $100,
           shipping is a flat $9.99, and anything over $500 ships free within the
           continental U.S.
         </p>
@@ -96,7 +90,7 @@ export default function ShippingPage() {
               <strong className="text-bourbon-deep">
                 Orders over $500 ship free
               </strong>{" "}
-              to the continental U.S. (excluding states listed below).
+              to the continental U.S.
               Everything below that is a flat $9.99 however many bottles you
               order, so a full case costs the same to ship as a single bottle.
             </p>
@@ -142,67 +136,13 @@ export default function ShippingPage() {
 
         <div>
           <h2 className="font-[family-name:var(--font-playfair)] text-2xl sm:text-3xl font-bold text-bourbon-deep mb-4">
-            Where we can ship
+            Where we ship
           </h2>
-          <p className="text-bourbon-stone text-base sm:text-lg leading-relaxed mb-4">
-            Bourbon is a distilled spirit, and the rules for shipping spirits
-            are far tighter than the rules for wine. A licensed retailer may
-            ship wine to most of the country; for spirits, only{" "}
-            {SHIPPABLE_STATES.length} jurisdictions permit it. We will not take
-            an order we cannot lawfully deliver, so checkout lists these and
-            nothing else.
-          </p>
-          <div className="bg-white border border-bourbon-deep/10 p-5 sm:p-7">
-            <ul className="divide-y divide-bourbon-deep/10">
-              {SHIPPABLE_STATES.map((s) => (
-                <li key={s.code} className="py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-baseline gap-3">
-                    <span className="text-bourbon-deep font-semibold">
-                      {s.name}
-                    </span>
-                    <span className="text-bourbon-gold text-[10px] tracking-[0.2em] uppercase">
-                      {s.code}
-                    </span>
-                  </div>
-                  {s.limit && (
-                    <p className="text-bourbon-stone text-sm mt-1 leading-relaxed">
-                      {s.limit}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="text-bourbon-stone text-sm leading-relaxed mt-4">
-            Volume caps are set by each jurisdiction, not by us, and apply per
-            person over the stated period.
-          </p>
-        </div>
-
-        <div>
-          <h2 className="font-[family-name:var(--font-playfair)] text-2xl sm:text-3xl font-bold text-bourbon-deep mb-4">
-            States we cannot ship to
-          </h2>
-          <p className="text-bourbon-stone text-base sm:text-lg leading-relaxed mb-4">
-            The remaining {RESTRICTED_STATES.length} jurisdictions do not permit
-            a retailer to ship spirits direct to a consumer. That includes
-            Kentucky: our own state licenses distillers to ship, not retailers.
-            If yours is on this list, the bottle cannot be sent to your door by
-            us, whatever the carrier may be willing to carry.
-          </p>
-          <div className="bg-white border border-bourbon-deep/10 p-5 sm:p-7">
-            <ul className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-1.5">
-              {RESTRICTED_STATES.map((s) => (
-                <li key={s.code} className="text-bourbon-stone text-sm py-0.5">
-                  {s.name}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <p className="text-bourbon-stone text-sm leading-relaxed mt-4 italic">
-            Reflects state law as researched in {DTC_RESEARCH_AS_OF}. These
-            rules change by legislative session and are reviewed with counsel
-            before we open a new jurisdiction.
+          <p className="text-bourbon-stone text-base sm:text-lg leading-relaxed">
+            We ship to all 50 states and Washington, DC. Start typing your
+            state at checkout and pick it from the list; a tick confirms we
+            can ship there. Every delivery needs an adult (21+) to sign for it,
+            as described above.
           </p>
         </div>
 

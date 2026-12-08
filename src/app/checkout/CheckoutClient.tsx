@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SHIPPABLE_STATES } from "@/lib/shipping-states";
+import StateField from "./StateField";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -798,38 +798,14 @@ function CheckoutForm() {
                 </div>
                 <div>
                   <FieldLabel htmlFor="region">State</FieldLabel>
-                  {/* A selector, not a text field. Spirits may only be shipped
-                      by a retailer into a few jurisdictions, so a free-text box
-                      invited an order we would have to cancel after taking the
-                      customer's money. Offering only what we can actually ship
-                      turns that refusal into something they learn before they
-                      have filled the rest of the form. The API re-checks it —
-                      see the order route; this list is convenience, not the
-                      rule. */}
-                  <select
+                  {/* Type-to-search with a tick once the state is recognised.
+                      Every state and DC is accepted (the owner removed the
+                      licensed-states restriction); the API re-checks it. */}
+                  <StateField
                     id="region"
-                    autoComplete="address-level1"
                     value={address.region}
-                    onChange={(e) => setAddress({ ...address, region: e.target.value })}
-                    className="w-full bg-white border border-bourbon-deep/15 px-3 py-3 text-bourbon-deep text-sm focus:outline-none focus:border-bourbon-gold transition-colors"
-                  >
-                    <option value="">Select a state</option>
-                    {SHIPPABLE_STATES.map((s) => (
-                      <option key={s.code} value={s.code}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1.5 text-bourbon-stone text-xs">
-                    Only states where we are licensed to ship spirits are
-                    listed.{" "}
-                    <a
-                      href="/shipping"
-                      className="text-bourbon-gold underline underline-offset-2"
-                    >
-                      Why so few?
-                    </a>
-                  </p>
+                    onChange={(code) => setAddress((a) => ({ ...a, region: code }))}
+                  />
                 </div>
                 <div>
                   <FieldLabel htmlFor="postal">ZIP / Postal</FieldLabel>

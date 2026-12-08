@@ -1,7 +1,12 @@
 /**
- * Where we may legally ship a bottle of spirits.
+ * The states checkout accepts, and what the law says about each.
  *
- * This is the single source of truth. It used to be a display-only array on
+ * OWNER DECISION, 8 December 2026: checkout accepts every state and DC. The
+ * owner asked for the licensed-states restriction to be removed, so canShipTo
+ * no longer consults `retailer`. The research below is kept as the record of
+ * what state law says, for the owner and counsel; it no longer gates orders.
+ *
+ * Before that decision this was the single source of truth. It used to be a display-only array on
  * the shipping page listing eight prohibited states, which implied we ship to
  * the other forty-two — and nothing anywhere enforced even that. Checkout took
  * the state as free text and the order API checked only that the country was
@@ -380,25 +385,63 @@ export function stateByCode(code: string): ShippingState | undefined {
   return BY_CODE.get(code.trim().toUpperCase());
 }
 
-/** The gate. An unknown code is refused rather than waved through. */
+/**
+ * The gate: any of the 50 states or DC (see the owner decision above). An
+ * unknown code is still refused rather than waved through.
+ */
 export function canShipTo(code: string | null | undefined): boolean {
   if (!code) return false;
-  return stateByCode(code)?.retailer === "allowed";
+  return stateByCode(code) !== undefined;
 }
 
-/** Jurisdictions we can ship to, for the checkout selector and the page. */
-export const SHIPPABLE_STATES: ShippingState[] = SHIPPING_STATES.filter(
-  (s) => s.retailer === "allowed",
-);
+/** Every state checkout accepts, for the state field and the shipping page. */
+export const SHIPPABLE_STATES: ShippingState[] = SHIPPING_STATES;
 
-/** Everywhere we cannot, for the "why isn't my state here" list. */
-export const RESTRICTED_STATES: ShippingState[] = SHIPPING_STATES.filter(
-  (s) => s.retailer !== "allowed",
-);
+/** One wording for a state we do not recognise, for the form and the API. */
+export function unknownStateMessage(): string {
+  return "Please choose your state from the list.";
+}
 
-/** One wording for the refusal, so the form and the API cannot drift apart. */
-export function cannotShipMessage(code: string | null | undefined): string {
-  const s = code ? stateByCode(code) : undefined;
-  const where = s ? s.name : "that state";
-  return `We cannot ship spirits to ${where}. Direct-to-consumer spirits shipping by a retailer is not permitted there.`;
+const normalise = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
+
+/**
+ * The state someone has typed, when it is unmistakably one: its full name in
+ * any case ("kentucky"), or its two-letter code ("KY", "ky").
+ */
+export function findState(input: string): ShippingState | undefined {
+  const q = normalise(input);
+  if (!q) return undefined;
+  return (
+    SHIPPABLE_STATES.find((s) => s.name.toLowerCase() === q) ??
+    (q.length === 2 ? stateByCode(q) : undefined)
+  );
+}
+
+/** "District of Columbia" → ["of columbia", "columbia"]: the name from each later word on. */
+function laterWordStarts(name: string): string[] {
+  const words = name.toLowerCase().split(" ");
+  return words.slice(1).map((_, i) => words.slice(i + 1).join(" "));
+}
+
+/**
+ * Suggestions while someone types: names that start with the text first
+ * ("new" → New Hampshire, New Jersey…), then a matching code, then names with
+ * a later word that starts with it ("virginia" → West Virginia, "york" → New
+ * York). Never mid-word, so "mi" does not offer Wyoming. Nothing typed yet:
+ * every state, in order.
+ */
+export function suggestStates(input: string, limit = 8): ShippingState[] {
+  const q = normalise(input);
+  if (!q) return SHIPPABLE_STATES;
+  const starts = SHIPPABLE_STATES.filter((s) => s.name.toLowerCase().startsWith(q));
+  const code = q.length === 2 ? stateByCode(q) : undefined;
+  const contains = SHIPPABLE_STATES.filter(
+    (s) =>
+      !s.name.toLowerCase().startsWith(q) &&
+      laterWordStarts(s.name).some((tail) => tail.startsWith(q)),
+  );
+  const seen = new Set<string>();
+  return [...starts, ...(code ? [code] : []), ...contains]
+    .filter((s) => (seen.has(s.code) ? false : (seen.add(s.code), true)))
+    .slice(0, limit);
 }
