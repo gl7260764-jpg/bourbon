@@ -62,7 +62,7 @@ export default function ShippingPage() {
                 <p className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-1">
                   Minimum order
                 </p>
-                <p className="text-bourbon-deep font-semibold">$100</p>
+                <p className="text-bourbon-deep font-semibold">$500</p>
                 <p className="text-bourbon-stone text-xs mt-1">
                   before shipping
                 </p>
