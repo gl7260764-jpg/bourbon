@@ -33,5 +33,10 @@ export async function GET(req: NextRequest) {
     return fail("error");
   }
 
-  return NextResponse.redirect(new URL("/account", req.url));
+  /* Only one named destination is honoured, never a path from the URL, so the
+     link cannot be turned into a redirect to somewhere else. */
+  const opensChat = req.nextUrl.searchParams.get("open") === "chat";
+  return NextResponse.redirect(
+    new URL(opensChat ? "/account?chat=1" : "/account", req.url),
+  );
 }

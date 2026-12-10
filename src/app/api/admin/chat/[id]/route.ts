@@ -5,6 +5,7 @@ import { appendMessage, MESSAGE_SELECT, toView } from "@/lib/order-chat";
 import { replyToIdFrom, uploadChatAttachment, type ChatAttachment } from "@/lib/chat-attachments";
 import { messagePreview } from "@/lib/chat-files";
 import { visitorLabel } from "@/lib/visitor";
+import { chatRecipient } from "./email/recipient";
 import { customerChannel, publishChatMessage } from "@/lib/realtime";
 import { sendToCustomer } from "@/lib/push";
 import {
@@ -37,6 +38,7 @@ export async function GET(
       visitorTypingAt: true,
       customerLastReadAt: true,
       customer: { select: { email: true, fullName: true } },
+      order: { select: { email: true } },
       customerId: true,
       visitorId: true,
     },
@@ -44,6 +46,13 @@ export async function GET(
   if (!convo) {
     return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
   }
+
+  /* The address the Email button will use — the same resolution the email
+     route repeats server-side, so what the operator sees is where it goes.
+     Full loads only — the first and the inbox's periodic full sync, which
+     picks up an address given mid-conversation. The incremental polls every
+     few seconds skip the lookup. */
+  const recipient = after ? null : await chatRecipient(convo);
 
   // The inbox being open is what "online" means for the operator.
   await touchAdminPresence().catch(() => {});
@@ -82,7 +91,11 @@ export async function GET(
   return NextResponse.json({
     conversationId: id,
     status: convo.status,
-    email: convo.customer?.email ?? null,
+    /* Best address on file — the account, else the order, else the one the
+       device gave on the storefront. `emailSource` says which; only
+       "account" matches what the inbox list shows for the same thread. */
+    email: recipient?.email ?? null,
+    emailSource: recipient?.source ?? null,
     name: convo.customer?.fullName || null,
     codename: visitorLabel(convo.visitorId),
     messages,

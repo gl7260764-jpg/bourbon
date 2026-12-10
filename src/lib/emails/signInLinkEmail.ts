@@ -4,9 +4,13 @@ const SITE =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
   "https://bourbonoaklover.com";
 
-/** Absolute URL that signs the holder in. Shared with the order emails. */
-export function signInLinkUrl(token: string): string {
-  return `${SITE}/account/login/link?token=${encodeURIComponent(token)}`;
+/**
+ * Absolute URL that signs the holder in. Shared with the order emails.
+ * `opens: "chat"` lands on the dashboard's Messages tab instead of the default.
+ */
+export function signInLinkUrl(token: string, opts: { opens?: "chat" } = {}): string {
+  const open = opts.opens === "chat" ? "&open=chat" : "";
+  return `${SITE}/account/login/link?token=${encodeURIComponent(token)}${open}`;
 }
 
 /**

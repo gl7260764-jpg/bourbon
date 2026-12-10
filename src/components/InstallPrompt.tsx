@@ -25,6 +25,7 @@ import {
   isDashboardChatOpen,
 } from "@/lib/dashboard-chat-signal";
 import { APP_INSTALL_DISCOUNT_PERCENT } from "@/lib/order-pricing";
+import { CHAT_NOTICE_EVENT, isChatNoticeOpen } from "@/lib/chat-notice-signal";
 
 const DELAY_MS = INSTALL_PROMPT_DELAY_MS;
 
@@ -40,6 +41,8 @@ export default function InstallPrompt() {
     useState<BeforeInstallPromptEvent | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  /* A reply from the shop is waiting by the chat bubble. See chat-notice-signal. */
+  const [chatNotice, setChatNotice] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -79,6 +82,14 @@ export default function InstallPrompt() {
       setChatOpen(Boolean((e as CustomEvent<boolean>).detail));
     window.addEventListener(DASHBOARD_CHAT_EVENT, handleChat);
 
+    const noticeFlagTimer = window.setTimeout(
+      () => setChatNotice(isChatNoticeOpen()),
+      0,
+    );
+    const handleNotice = (e: Event) =>
+      setChatNotice(Boolean((e as CustomEvent<boolean>).detail));
+    window.addEventListener(CHAT_NOTICE_EVENT, handleNotice);
+
     window.addEventListener(READY_EVENT, handleReady);
     window.addEventListener(INSTALLED_EVENT, handleInstalled);
     window.addEventListener("appinstalled", handleInstalled);
@@ -95,6 +106,8 @@ export default function InstallPrompt() {
     return () => {
       window.clearTimeout(chatFlagTimer);
       window.removeEventListener(DASHBOARD_CHAT_EVENT, handleChat);
+      window.clearTimeout(noticeFlagTimer);
+      window.removeEventListener(CHAT_NOTICE_EVENT, handleNotice);
       window.removeEventListener(READY_EVENT, handleReady);
       window.removeEventListener(INSTALLED_EVENT, handleInstalled);
       window.removeEventListener("appinstalled", handleInstalled);
@@ -140,7 +153,7 @@ export default function InstallPrompt() {
      covers the composer and the order receipt the buyer was just sent here to
      read. Same signal the floating chat widget uses to get out of the way. */
   const onScreen = Boolean(
-    visible && !pathname?.startsWith("/admin") && !chatOpen,
+    visible && !pathname?.startsWith("/admin") && !chatOpen && !chatNotice,
   );
 
   /* Publish that so the chat teaser can stand down rather than landing on top

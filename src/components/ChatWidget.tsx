@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { DEFAULT_CHAT_GREETING } from "@/lib/chat-constants";
 import { Linkified } from "@/components/chat/MessageContent";
+import LauncherNotice from "@/components/chat/LauncherNotice";
 import {
   DASHBOARD_CHAT_EVENT,
   isDashboardChatOpen,
@@ -13,12 +14,33 @@ import {
   INSTALL_PROMPT_EVENT,
   isInstallPromptOpen,
 } from "@/lib/install-prompt-signal";
+import { setChatNoticeOpen } from "@/lib/chat-notice-signal";
 import {
   LAUNCHER_SIZE,
   launcherTop,
   useDraggableLauncher,
 } from "@/lib/use-draggable-launcher";
 import { VISITOR_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
+import { UNREAD_EVENT, peekUnreadCount } from "@/lib/unread-signal";
+import {
+  INBOX_KEY,
+  accountBaseline,
+  accountUnseenCount,
+  baselineSeen,
+  isLocalId,
+  isNewer,
+  movesPast,
+  newestOf,
+  noticeText,
+  readInbox,
+  seenPointOf,
+  unseenFromShop,
+  writeInbox,
+  type AccountNotice,
+  type InboxMessage,
+  type SeenPoint,
+} from "@/lib/chat-inbox";
+import { useUnreadTitle } from "@/lib/use-unread-title";
 import { useCart } from "./CartContext";
 
 /** One per third of the halo cycle, so the waves are evenly spaced. */
@@ -31,6 +53,20 @@ const POLL_INTERVAL_MS = 4000;
    opens itself on every first visit, so polling at the message pace here was
    a server call every 4s from nearly every open tab. */
 const PRESENCE_ONLY_MS = 60_000;
+/* With the bubble shut, a device that has a thread looks for a reply at half
+   the open pace: a reply shows within about 8 seconds while someone is on the
+   page, and nothing runs at all while nobody is (see someone-here). A device
+   that has never written to us never asks. */
+const CLOSED_POLL_MS = POLL_INTERVAL_MS * 2;
+/* In a background tab, a device with a thread checks every 4th tick (~32s)
+   for 10 minutes, then stops until the visitor is back: at most ~19 requests
+   per hidden spell, and only from the few devices that have written to us. */
+const HIDDEN_WATCH_MS = 10 * 60_000;
+const HIDDEN_EVERY_TICKS = 4;
+
+/* A signed-in customer's ongoing conversation lives on the dashboard, not in
+   this widget's device-scoped thread. */
+const ACCOUNT_CHAT_URL = "/account?chat=1";
 
 /* The launcher teaser is a one-time nudge, not a recurring interruption: once
    someone has seen it — or opened the chat — it does not come back on this
@@ -43,11 +79,28 @@ const TEASER_SEEN_KEY = "bourbon-chat-teaser-seen";
    teaser only gets its chance once the banner is dismissed. */
 const TEASER_DELAY_MS = INSTALL_PROMPT_DELAY_MS + 4000;
 
-interface ChatMessage {
-  id: string;
-  body: string;
-  sender: "VISITOR" | "ADMIN";
-  createdAt: string;
+type ChatMessage = InboxMessage;
+
+interface PollResponse {
+  conversationId?: string | null;
+  messages?: ChatMessage[];
+  adminTyping?: boolean;
+  adminOnline?: boolean;
+  /** Only when asked for with ?account=1. */
+  account?: {
+    signedIn?: boolean;
+    unread?: number;
+    latest?: ChatMessage | null;
+  };
+}
+
+/** What the launcher's pop-up shows, and where Reply takes the visitor. */
+interface Notice {
+  message: ChatMessage;
+  /* "thread": this widget's own conversation, which Reply opens.
+     "account": the signed-in customer's dashboard thread, which the widget
+     does not hold, so Reply goes there instead. */
+  source: "thread" | "account";
 }
 
 export default function ChatWidget() {
@@ -55,10 +108,20 @@ export default function ChatWidget() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  /* Replies that arrived while the bubble was shut. A count rather than a
-     flag: "3" tells the visitor there is a conversation waiting, where a bare
-     dot reads as the same nudge the widget already shows on first load. */
-  const [unseen, setUnseen] = useState(0);
+  /* How far into the thread this device has read, and the newest reply the
+     visitor waved away. Unread replies are derived from these at render
+     rather than kept as a counter, which is what the badge used to be: a
+     counter in memory forgot a reply on every reload. Both live in
+     localStorage (lib/chat-inbox) and are null until that has been read. */
+  const [seen, setSeen] = useState<SeenPoint | null>(null);
+  const [dismissed, setDismissed] = useState<SeenPoint | null>(null);
+  /* Replies waiting in a signed-in customer's dashboard thread. That thread is
+     keyed to the person, not this device, so the widget's own poll never sees
+     it; the navbar already polls its unread count, and this follows that. */
+  const [account, setAccount] = useState<AccountNotice | null>(null);
+  const [accountSeen, setAccountSeen] = useState<SeenPoint | null>(null);
+  /* Whether this device has a thread to watch while the bubble is shut. */
+  const [threadKnown, setThreadKnown] = useState(false);
   /* Whether someone is actually at the other end, and whether they are typing
      right now. Polled stamps, same as everywhere else — see lib/chat-presence. */
   const [adminOnline, setAdminOnline] = useState(false);
@@ -83,27 +146,158 @@ export default function ChatWidget() {
      stands down while it is up. */
   const [dashboardChatOpen, setDashboardChatOpen] = useState(false);
   const router = useRouter();
+  const pathname = usePathname();
 
   const lastIdRef = useRef<string | null>(null);
   /* Whether this device has a thread yet: until it does, the open widget only
      refreshes presence (PRESENCE_ONLY_MS). Set by the poll's answer, and at
      once when the visitor sends, so a reply is picked up at the message pace. */
   const hasThreadRef = useRef(false);
+  /* Bumped whenever the visitor writes. A poll that set off before then and
+     comes back with "no thread" is out of date and must not undo it. */
+  const threadEpochRef = useRef(0);
   const lastPollAtRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Once the visitor opens/closes the widget themselves, stop auto-opening it.
   const userInteractedRef = useRef(false);
+  /* Mirrors of state for callbacks that outlive the render that made them. */
+  const openRef = useRef(false);
+  const seenRef = useRef<SeenPoint | null>(null);
+  const accountRef = useRef<AccountNotice | null>(null);
+  const accountSeenRef = useRef<SeenPoint | null>(null);
+  /** The newest message from the server that this page holds. */
+  const newestRef = useRef<ChatMessage | null>(null);
+  /** The navbar's last unread count, so only a change triggers a look. */
+  const accountCountRef = useRef<number | null>(null);
 
-  const mergeMessages = useCallback((incoming: ChatMessage[]) => {
-    if (incoming.length === 0) return;
-    setMessages((prev) => {
-      const seen = new Set(prev.map((m) => m.id));
-      const fresh = incoming.filter((m) => !seen.has(m.id));
-      if (fresh.length === 0) return prev;
-      return [...prev, ...fresh];
-    });
-    lastIdRef.current = incoming[incoming.length - 1].id;
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  const rememberSeen = useCallback((point: SeenPoint) => {
+    seenRef.current = point;
+    setSeen(point);
+    writeInbox({ seen: point });
   }, []);
+
+  /* Everything this page holds has been on screen. Never moves the point
+     backwards: another tab may have read further than this one has loaded.
+     With nothing loaded yet there is nothing to mark; the first load sets the
+     point instead (see mergeMessages). */
+  const markThreadSeen = useCallback(() => {
+    const newest = newestRef.current;
+    if (!newest) return;
+    const point = seenPointOf(newest);
+    const current = seenRef.current;
+    if (current && !movesPast(point, current)) return;
+    rememberSeen(point);
+  }, [rememberSeen]);
+
+  const rememberAccountSeen = useCallback((point: SeenPoint) => {
+    accountSeenRef.current = point;
+    setAccountSeen(point);
+    writeInbox({ accountSeen: point });
+  }, []);
+
+  const acknowledgeAccount = useCallback(() => {
+    const latest = accountRef.current?.latest;
+    if (!latest) return;
+    const point = seenPointOf(latest);
+    const current = accountSeenRef.current;
+    if (current && !movesPast(point, current)) return;
+    rememberAccountSeen(point);
+  }, [rememberAccountSeen]);
+
+  const applyAccount = useCallback(
+    (next: AccountNotice) => {
+      accountRef.current = next;
+      setAccount(next);
+      // First sight of the account on a device with no record of it.
+      if (next.latest && !accountSeenRef.current) {
+        const base = accountBaseline(next.latest, Date.now());
+        if (base) rememberAccountSeen(base);
+      }
+    },
+    [rememberAccountSeen],
+  );
+
+  /* The visitor has written, so there is a thread now — before any poll has
+     confirmed it, so a reply is watched for straight away. */
+  const claimThread = useCallback(() => {
+    threadEpochRef.current += 1;
+    if (hasThreadRef.current) return;
+    hasThreadRef.current = true;
+    setThreadKnown(true);
+    writeInbox({ thread: true });
+  }, []);
+
+  /* What a poll said about this device's thread. "None" means it never had
+     one, or it was folded into the customer's dashboard thread when they
+     signed in. Either way there is nothing left to watch, so the closed-bubble
+     check stops — unless the visitor wrote while that poll was in flight. */
+  const learnThread = useCallback(
+    (conversationId: string | null | undefined, epoch: number) => {
+      if (conversationId) {
+        if (hasThreadRef.current) return;
+        hasThreadRef.current = true;
+        setThreadKnown(true);
+        writeInbox({ thread: true });
+        return;
+      }
+      if (epoch !== threadEpochRef.current || !hasThreadRef.current) return;
+      hasThreadRef.current = false;
+      setThreadKnown(false);
+      writeInbox({ thread: false });
+    },
+    [],
+  );
+
+  const mergeMessages = useCallback(
+    (incoming: ChatMessage[]) => {
+      if (incoming.length === 0) return;
+      setMessages((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        const fresh = incoming.filter((m) => !have.has(m.id));
+        if (fresh.length === 0) return prev;
+        /* The visitor's own message comes back from the server under its real
+           id. Drop the local echo it stands for, or it shows twice. */
+        const echoes = new Map<string, number>();
+        for (const m of fresh) {
+          if (m.sender === "VISITOR") {
+            echoes.set(m.body, (echoes.get(m.body) ?? 0) + 1);
+          }
+        }
+        const kept = prev.filter((m) => {
+          if (!isLocalId(m.id) || m.sender !== "VISITOR") return true;
+          const n = echoes.get(m.body) ?? 0;
+          if (n === 0) return true;
+          echoes.set(m.body, n - 1);
+          return false;
+        });
+        return [...kept, ...fresh];
+      });
+      const last = incoming[incoming.length - 1];
+      lastIdRef.current = last.id;
+      if (
+        !newestRef.current ||
+        movesPast(seenPointOf(last), seenPointOf(newestRef.current))
+      ) {
+        newestRef.current = last;
+      }
+      if (openRef.current) {
+        // With the bubble open, it is read as it arrives.
+        markThreadSeen();
+      } else if (!seenRef.current) {
+        /* First load of this thread on a device with no record of what it has
+           read — a fresh device, or one whose storage was cleared. Settle it
+           once, here, rather than announce the whole history as new: see
+           baselineSeen. With no record, nothing has been merged before, so
+           `incoming` is the whole thread. */
+        rememberSeen(baselineSeen(incoming, Date.now()));
+      }
+    },
+    [markThreadSeen, rememberSeen],
+  );
 
   // Poll for new messages while the widget is open and the tab is visible.
   useEffect(() => {
@@ -115,24 +309,17 @@ export default function ChatWidget() {
       const sinceLast = Date.now() - lastPollAtRef.current;
       if (!force && !hasThreadRef.current && sinceLast < PRESENCE_ONLY_MS) return;
       lastPollAtRef.current = Date.now();
+      const epoch = threadEpochRef.current;
       try {
         const after = lastIdRef.current;
         const url = after ? `/api/chat/poll?after=${after}` : "/api/chat/poll";
         const res = await fetch(url, { cache: "no-store" });
         if (!res.ok || cancelled) return;
-        const data = (await res.json()) as {
-          conversationId?: string | null;
-          messages: ChatMessage[];
-          adminTyping?: boolean;
-          adminOnline?: boolean;
-        };
-        if (data.conversationId) hasThreadRef.current = true;
+        const data = (await res.json()) as PollResponse;
+        learnThread(data.conversationId, epoch);
         setAdminTyping(Boolean(data.adminTyping));
         setAdminOnline(Boolean(data.adminOnline));
-        if (data.messages?.length) {
-          mergeMessages(data.messages);
-          if (data.messages.some((m) => m.sender === "ADMIN")) setUnseen(0);
-        }
+        if (data.messages?.length) mergeMessages(data.messages);
       } catch {
         // network blip — try again next tick
       }
@@ -147,38 +334,154 @@ export default function ChatWidget() {
       clearInterval(timer);
       stopReturn();
     };
-  }, [open, mergeMessages]);
+  }, [open, mergeMessages, learnThread]);
 
-  // Background poll (closed widget) so the bubble can show an unread dot when
-  // the admin replies. Lighter cadence, only after a conversation exists.
-  useEffect(() => {
-    if (open || !lastIdRef.current) return;
-    const check = async () => {
-      if (!isSomeoneHere(VISITOR_IDLE_MS) || !lastIdRef.current) return;
+  /* One look at the thread with the bubble shut. With `withAccount` it also
+     asks after a signed-in customer's dashboard thread — only ever when the
+     navbar's count has just changed, never on the regular tick. Resolves to
+     whether the server answered. */
+  const checkInbox = useCallback(
+    async (withAccount: boolean): Promise<boolean> => {
+      const epoch = threadEpochRef.current;
+      const after = lastIdRef.current;
+      const query = [
+        after ? `after=${encodeURIComponent(after)}` : "",
+        withAccount ? "account=1" : "",
+      ]
+        .filter(Boolean)
+        .join("&");
       try {
-        const res = await fetch(`/api/chat/poll?after=${lastIdRef.current}`, {
+        const res = await fetch(`/api/chat/poll${query ? `?${query}` : ""}`, {
           cache: "no-store",
         });
-        if (!res.ok) return;
-        const data = (await res.json()) as { messages: ChatMessage[] };
-        if (data.messages?.length) {
-          mergeMessages(data.messages);
-          const fromAdmin = data.messages.filter(
-            (m) => m.sender === "ADMIN",
-          ).length;
-          if (fromAdmin) setUnseen((n) => n + fromAdmin);
+        if (!res.ok) return false;
+        const data = (await res.json()) as PollResponse;
+        learnThread(data.conversationId, epoch);
+        mergeMessages(data.messages ?? []);
+        if (data.account) {
+          applyAccount({
+            unread: Number(data.account.unread) || 0,
+            latest: data.account.latest ?? null,
+          });
         }
+        return true;
       } catch {
-        /* ignore */
+        // Offline: the next tick, or the visitor coming back, tries again.
+        return false;
+      }
+    },
+    [applyAccount, learnThread, mergeMessages],
+  );
+
+  /* Watch for a reply while the bubble is shut — only on a device that has a
+     thread, only while someone is at the screen, and straight away on return.
+     The first look runs at once on a fresh page: before, nothing asked until
+     the bubble had been opened in this page session, so a reply sent while the
+     visitor was away never showed on a reload or their next visit. */
+  useEffect(() => {
+    if (open || dashboardChatOpen || !threadKnown) return;
+    /* Switched to another tab is not the same as gone. For a while after the
+       tab is hidden a slower check keeps going, so a reply can still reach
+       the tab title ("(1) New message") and be waiting when they come back.
+       Bounded, so a tab left open in the background goes quiet. */
+    let hiddenSince = document.visibilityState === "hidden" ? Date.now() : 0;
+    let hiddenTicks = 0;
+    const onVisibility = () => {
+      hiddenSince = document.visibilityState === "hidden" ? Date.now() : 0;
+      hiddenTicks = 0;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const look = () => {
+      if (isSomeoneHere(VISITOR_IDLE_MS)) {
+        void checkInbox(false);
+        return;
+      }
+      if (
+        hiddenSince &&
+        Date.now() - hiddenSince < HIDDEN_WATCH_MS &&
+        ++hiddenTicks % HIDDEN_EVERY_TICKS === 0
+      ) {
+        void checkInbox(false);
       }
     };
-    const timer = setInterval(() => void check(), POLL_INTERVAL_MS * 2);
-    const stopReturn = onReturn(() => void check(), VISITOR_IDLE_MS);
+    if (!lastIdRef.current) look();
+    const timer = window.setInterval(look, CLOSED_POLL_MS);
+    const stopReturn = onReturn(look, VISITOR_IDLE_MS);
     return () => {
-      clearInterval(timer);
+      window.clearInterval(timer);
       stopReturn();
+      document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [open, mergeMessages]);
+  }, [open, dashboardChatOpen, threadKnown, checkInbox]);
+
+  /* This device's record: read once on mount (on a timer, as storage does not
+     exist on the server and a direct setState in an effect is what the lint
+     rules reject), then kept in step with other tabs. Points only ever move
+     forward, so a stale tab cannot bring a reply back that was read in
+     another. */
+  useEffect(() => {
+    const adopt = () => {
+      const rec = readInbox();
+      const s = rec.seen;
+      if (s && (!seenRef.current || isNewer(s, seenRef.current))) {
+        seenRef.current = s;
+        setSeen(s);
+      }
+      const d = rec.dismissed;
+      if (d) setDismissed((cur) => (!cur || isNewer(d, cur) ? d : cur));
+      const a = rec.accountSeen;
+      if (a && (!accountSeenRef.current || isNewer(a, accountSeenRef.current))) {
+        accountSeenRef.current = a;
+        setAccountSeen(a);
+      }
+      if (rec.thread && !hasThreadRef.current) {
+        hasThreadRef.current = true;
+        setThreadKnown(true);
+      }
+    };
+    const t = window.setTimeout(adopt, 0);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === INBOX_KEY) adopt();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  /* Signed-in customers: their ongoing thread is the dashboard one, which this
+     widget never polls. The navbar already polls its unread count for them
+     (and only for them), so this adds no tick of its own: when that number
+     changes, one look fetches what the new reply says. Zero needs no request. */
+  useEffect(() => {
+    const onCount = (n: number) => {
+      if (n === accountCountRef.current) return;
+      accountCountRef.current = n;
+      if (n <= 0) {
+        applyAccount({ unread: 0, latest: null });
+        return;
+      }
+      // A failed look is forgotten, so the navbar's next tick tries again.
+      void checkInbox(true).then((ok) => {
+        if (!ok && accountCountRef.current === n) accountCountRef.current = null;
+      });
+    };
+    // The navbar may have published before this mounted.
+    const t = window.setTimeout(() => {
+      const n = peekUnreadCount();
+      if (n !== null) onCount(n);
+    }, 0);
+    const onUnread = (e: Event) => {
+      const n = (e as CustomEvent<number>).detail;
+      if (typeof n === "number") onCount(n);
+    };
+    window.addEventListener(UNREAD_EVENT, onUnread);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener(UNREAD_EVENT, onUnread);
+    };
+  }, [applyAccount, checkInbox]);
 
   // Keep the latest message in view (also while the greeting types itself out).
   useEffect(() => {
@@ -202,11 +505,13 @@ export default function ChatWidget() {
       } catch {
         /* ignore */
       }
+      openRef.current = true;
+      markThreadSeen();
+      acknowledgeAccount();
       setOpen(true);
-      setUnseen(0);
     }, 5000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [markThreadSeen, acknowledgeAccount]);
 
   // Fetch the admin-customizable greeting once on mount.
   useEffect(() => {
@@ -273,7 +578,11 @@ export default function ChatWidget() {
           createdAt: new Date().toISOString(),
         },
       ]);
-      hasThreadRef.current = true;
+      claimThread();
+      /* The automatic acknowledgement is written before /start answers. Fetch
+         it now, while the chat is open, so it is read here rather than waiting
+         for the next tick and popping up as "new" if the visitor closes first. */
+      void checkInbox(false);
       setEmailCaptured(true);
       setLinkNote(
         data.linkSent
@@ -315,7 +624,17 @@ export default function ChatWidget() {
           prev.map((m) => (m.id === optimistic.id ? data.message : m)),
         );
         lastIdRef.current = data.message.id;
-        hasThreadRef.current = true;
+        // A reply merged while this was in flight may already be newer.
+        if (
+          !newestRef.current ||
+          movesPast(seenPointOf(data.message), seenPointOf(newestRef.current))
+        ) {
+          newestRef.current = data.message;
+        }
+        claimThread();
+        if (openRef.current) markThreadSeen();
+        // Same for an acknowledgement this send may have triggered.
+        void checkInbox(false);
       }
     } catch {
       /* leave the optimistic message; next poll will reconcile */
@@ -371,6 +690,58 @@ export default function ChatWidget() {
     };
   }, []);
 
+  /* Unread replies, from this widget's thread and (signed in) the dashboard
+     one. The account side comes from the server with this device's own thread
+     left out, so one reply is never counted twice. */
+  const shopUnseen = unseenFromShop(messages, seen);
+  const accountUnseen = accountUnseenCount(account, accountSeen);
+  const totalUnseen = shopUnseen.length + accountUnseen;
+  const latestShop = shopUnseen.length
+    ? shopUnseen[shopUnseen.length - 1]
+    : null;
+  /* The pop-up shows the newest unread reply, whichever thread it is in. */
+  const notice = newestOf<Notice>(
+    latestShop ? { message: latestShop, source: "thread" } : null,
+    accountUnseen > 0 && account?.latest
+      ? { message: account.latest, source: "account" }
+      : null,
+  );
+  const noticeDismissed = Boolean(
+    notice && dismissed && !isNewer(seenPointOf(notice.message), dismissed),
+  );
+  /* Wanted, as opposed to on screen: the install banner is asked to step
+     aside on "wanted", and the card waits for it to have gone — see
+     chat-notice-signal for why the two must not be the same flag. */
+  const noticeWanted =
+    notice !== null &&
+    !noticeDismissed &&
+    !open &&
+    !cartOpen &&
+    !dashboardChatOpen;
+  const showNotice = noticeWanted && !dragging && !bannerUp;
+  /* The teaser invites a first message; a reply waiting outranks it. */
+  const showTeaser =
+    teaser && !bannerUp && !dragging && !noticeWanted && totalUnseen === 0;
+  /* Read out once per new reply. The card is not a live region itself — see
+     LauncherNotice — so this text is the announcement. */
+  const announcement =
+    notice && !noticeDismissed && !dashboardChatOpen
+      ? `New message from Bourbon & Oak: ${noticeText(notice.message)}`
+      : "";
+  /* A bubble dragged into the top half of the screen has its card hang
+     downwards, or a three-line reply would run off the top. */
+  const vertical: "top" | "bottom" =
+    position && position.y + LAUNCHER_SIZE / 2 < window.innerHeight / 2
+      ? "top"
+      : "bottom";
+
+  useEffect(() => {
+    setChatNoticeOpen(noticeWanted);
+  }, [noticeWanted]);
+  useEffect(() => () => setChatNoticeOpen(false), []);
+
+  useUnreadTitle(open || dashboardChatOpen ? 0 : totalUnseen);
+
   /* Suppressed while a reply is already waiting: the unread badge is the
      stronger signal, and "ask us" would be the wrong sentence to put next to
      an answer someone has not read yet. */
@@ -378,7 +749,7 @@ export default function ChatWidget() {
     /* Never both at once. While the banner is up the timer does not even
        start; the teaser is hidden at render rather than switched off here,
        which keeps this effect free of a direct setState. */
-    if (open || unseen > 0 || bannerUp) return;
+    if (open || totalUnseen > 0 || bannerUp) return;
     try {
       if (localStorage.getItem(TEASER_SEEN_KEY) === "true") return;
     } catch {
@@ -386,7 +757,7 @@ export default function ChatWidget() {
     }
     const t = window.setTimeout(() => setTeaser(true), TEASER_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, [open, unseen, bannerUp]);
+  }, [open, totalUnseen, bannerUp]);
 
   const dismissTeaser = () => {
     setTeaser(false);
@@ -397,19 +768,54 @@ export default function ChatWidget() {
     }
   };
 
+  const openChat = () => {
+    userInteractedRef.current = true;
+    dismissTeaser();
+    openRef.current = true;
+    markThreadSeen();
+    acknowledgeAccount();
+    setOpen(true);
+  };
+
   const openWidget = () => {
     // Carrying the bubble across the page ends in a click on it. That is not a
     // request to open the chat.
     if (consumeDrag()) return;
-    userInteractedRef.current = true;
-    dismissTeaser();
-    setOpen(true);
-    setUnseen(0);
+    openChat();
   };
 
   const closeWidget = () => {
     userInteractedRef.current = true;
+    markThreadSeen();
+    openRef.current = false;
     setOpen(false);
+  };
+
+  /* On /account already, a client push to the same page would not switch the
+     dashboard to its Messages tab (it reads ?chat=1 when it first renders),
+     so that one case takes a full load. */
+  const goToAccountChat = () => {
+    acknowledgeAccount();
+    if (openRef.current) closeWidget();
+    if (pathname?.startsWith("/account")) {
+      window.location.assign(ACCOUNT_CHAT_URL);
+    } else {
+      router.push(ACCOUNT_CHAT_URL);
+    }
+  };
+
+  const replyToNotice = () => {
+    if (notice?.source === "account") goToAccountChat();
+    else openChat();
+  };
+
+  /* Waves the card away. The badge stays: the reply is still unread. A newer
+     reply brings the card back. */
+  const dismissNotice = () => {
+    if (!notice) return;
+    const point = seenPointOf(notice.message);
+    setDismissed(point);
+    writeInbox({ dismissed: point });
   };
 
   // Stand down entirely while the dashboard is showing the same conversation.
@@ -417,6 +823,13 @@ export default function ChatWidget() {
 
   return (
     <>
+      {/* Always mounted, so a change to its text is announced: a live region
+          that appears with its text already inside is skipped by some screen
+          readers. Empty until a reply is waiting. */}
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+
       {/* Launcher bubble */}
       {!open && !cartOpen && (
         /* The wrapper IS the bubble's box, so dragging moves one thing and the
@@ -442,7 +855,22 @@ export default function ChatWidget() {
                 }
           }
         >
-          {teaser && !bannerUp && !dragging && (
+          {/* A reply from the shop, hung off the same side as the teaser and
+              in its place: keyed by message so a newer reply pops in again. */}
+          {showNotice && notice && (
+            <LauncherNotice
+              key={notice.message.id}
+              side={side}
+              vertical={vertical}
+              text={noticeText(notice.message)}
+              count={totalUnseen}
+              actionLabel="Reply"
+              onOpen={replyToNotice}
+              onDismiss={dismissNotice}
+            />
+          )}
+
+          {showTeaser && (
             <div
               role="status"
               className={`animate-pop-in absolute bottom-0 flex w-[min(16rem,calc(100vw-6rem))] items-start gap-1.5 rounded-xl border border-bourbon-gold/30 bg-bourbon-dark py-2.5 pl-3.5 pr-2 shadow-xl shadow-black/40 ${
@@ -495,8 +923,8 @@ export default function ChatWidget() {
             onClick={openWidget}
             {...dragHandlers}
             aria-label={
-              unseen > 0
-                ? `Open chat, ${unseen} new ${unseen === 1 ? "message" : "messages"}`
+              totalUnseen > 0
+                ? `Open chat, ${totalUnseen} new ${totalUnseen === 1 ? "message" : "messages"}`
                 : "Open chat"
             }
             title="Drag to move"
@@ -519,9 +947,12 @@ export default function ChatWidget() {
                 d="M8 10h.01M12 10h.01M16 10h.01M21 12a9 9 0 11-3.6-7.2L21 3l-1.2 3.4A8.96 8.96 0 0121 12z"
               />
             </svg>
-            {unseen > 0 && (
-              <span className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold tabular-nums text-white ring-2 ring-bourbon-deep animate-pulse-badge">
-                {unseen > 9 ? "9+" : unseen}
+            {totalUnseen > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[11px] font-bold tabular-nums text-white ring-2 ring-bourbon-deep animate-pulse-badge"
+              >
+                {totalUnseen > 9 ? "9+" : totalUnseen}
               </span>
             )}
           </button>
@@ -590,6 +1021,27 @@ export default function ChatWidget() {
             </button>
           </div>
 
+          {/* A signed-in customer's replies live in their dashboard thread,
+              which this panel does not show. Say so, and link there, rather
+              than open on a thread that has nothing new in it. */}
+          {account && account.unread > 0 && (
+            <div className="flex items-center justify-between gap-3 border-b border-bourbon-gold/15 bg-bourbon-deep/60 px-4 py-2">
+              <p className="text-[12px] leading-snug text-bourbon-cream/75">
+                {account.unread === 1
+                  ? "1 unread reply"
+                  : `${account.unread > 9 ? "9+" : account.unread} unread replies`}{" "}
+                on your account
+              </p>
+              <button
+                type="button"
+                onClick={goToAccountChat}
+                className="shrink-0 cursor-pointer text-[12px] font-semibold text-bourbon-gold transition-colors hover:text-bourbon-cream"
+              >
+                Open messages
+              </button>
+            </div>
+          )}
+
           {/* Messages */}
           <div
             ref={scrollRef}
@@ -626,7 +1078,13 @@ export default function ChatWidget() {
               </div>
             ) : (
               messages.map((m) => (
-                <Bubble key={m.id} sender={m.sender} body={m.body} />
+                <Bubble
+                  key={m.id}
+                  sender={m.sender}
+                  /* A bare photo, voice note or document has no text, and
+                     used to render as an empty bubble. */
+                  body={m.body.trim() ? m.body : noticeText(m)}
+                />
               ))
             )}
           </div>

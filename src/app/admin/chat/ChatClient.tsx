@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import InvoiceCard from "@/components/InvoiceCard";
 import ChatAvatar from "@/components/ChatAvatar";
@@ -38,6 +39,14 @@ const FULL_SYNC_EVERY = 10;
 const MAX_UPLOAD_BYTES = Math.round(4.4 * 1024 * 1024);
 /** Matches TYPING_PING_THROTTLE_MS on the server side. */
 const TYPING_PING_MS = 2500;
+/* Mirror lib/emails/chatEmail.ts, which the email route enforces. Not
+   imported: that module pulls in the whole locations table for its footer. */
+const EMAIL_SUBJECT_MAX = 150;
+const EMAIL_BODY_MAX = 5000;
+const EMAIL_DEFAULT_SUBJECT = "A message from Bourbon & Oak";
+
+/** Where the thread's address came from — see api/admin/chat/[id]/email/recipient. */
+type EmailSource = "account" | "order" | "visitor";
 
 interface ConversationSummary {
   id: string;
@@ -487,9 +496,10 @@ function Thread({
      from the message body which customer this is. */
   const [who, setWho] = useState<{
     email: string | null;
+    emailSource: EmailSource | null;
     name: string | null;
     codename: string | null;
-  }>({ email: null, name: null, codename: null });
+  }>({ email: null, emailSource: null, name: null, codename: null });
   /* When the customer last opened this thread. Anything you sent before it
      has been read — that is the second tick. */
   const [readAt, setReadAt] = useState<string | null>(null);
@@ -524,6 +534,25 @@ function Thread({
   const lastIdRef = useRef<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  /* Email to this person, outside the chat. The draft lives here rather than
+     in the composer so that closing it — Escape, a tap on the backdrop, a
+     failed send — never throws away what was typed. Only a send that went
+     out clears it. */
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+  const [emailSending, setEmailSending] = useState(false);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  /* One line under the identity bar: "Email sent to …", or why the button
+     did nothing. A tooltip alone explains nothing on a phone. */
+  const [notice, setNotice] = useState<{ tone: "ok" | "info"; text: string } | null>(null);
+  const noticeTimerRef = useRef<number | undefined>(undefined);
+  const emailButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const timer = noticeTimerRef;
+    return () => window.clearTimeout(timer.current);
+  }, []);
+
   // Full load on mount (component is keyed by conversationId).
   useEffect(() => {
     let cancelled = false;
@@ -534,6 +563,7 @@ function Thread({
         const data = (await res.json()) as {
           messages: ChatMessage[];
           email?: string | null;
+          emailSource?: EmailSource | null;
           name?: string | null;
           codename?: string | null;
           customerLastReadAt?: string | null;
@@ -545,6 +575,7 @@ function Thread({
         setPeerTyping(Boolean(data.peerTyping));
         setWho({
           email: data.email ?? null,
+          emailSource: data.emailSource ?? null,
           name: data.name ?? null,
           codename: data.codename ?? null,
         });
@@ -576,6 +607,8 @@ function Thread({
         if (!res.ok) return;
         const data = (await res.json()) as {
           messages: ChatMessage[];
+          email?: string | null;
+          emailSource?: EmailSource | null;
           peerOnline?: boolean;
           peerTyping?: boolean;
           customerLastReadAt?: string | null;
@@ -592,6 +625,15 @@ function Thread({
           // Full sync: the server's list is the truth, bar a reply still in flight.
           setMessages((prev) => [...data.messages, ...prev.filter((m) => m.id.startsWith("local-"))]);
           lastIdRef.current = data.messages.at(-1)?.id ?? null;
+          /* An address given mid-conversation (the widget's email step, the
+             newsletter form) turns the Email button on without reopening. */
+          if (data.email !== undefined) {
+            setWho((w) =>
+              w.email === (data.email ?? null) && w.emailSource === (data.emailSource ?? null)
+                ? w
+                : { ...w, email: data.email ?? null, emailSource: data.emailSource ?? null },
+            );
+          }
         } else if (data.messages?.length) {
           setMessages((prev) => {
             const seen = new Set(prev.map((m) => m.id));
@@ -718,8 +760,87 @@ function Thread({
     }
   };
 
-  const customerName = who.name || who.email || who.codename || "Customer";
+  /* The inbox row names a thread by its account email only, so the header and
+     the reply banners do too — opening a thread must not swap one monogram
+     for another. An address from an order or the storefront is still shown,
+     on the line under the name, and is what the Email button uses. */
+  const accountEmail = who.emailSource === "account" ? who.email : null;
+  const customerName = who.name || accountEmail || who.codename || "Customer";
   const nameOf = (sender: "VISITOR" | "ADMIN") => (sender === "ADMIN" ? "You" : customerName);
+
+  const showNotice = (tone: "ok" | "info", text: string) => {
+    window.clearTimeout(noticeTimerRef.current);
+    setNotice({ tone, text });
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 6000);
+  };
+
+  const openEmail = async () => {
+    if (!who.email) {
+      /* They may have given one since the last sync: look once before saying
+         there is none. */
+      let found: { email: string | null; emailSource: EmailSource | null } | null = null;
+      try {
+        const res = await fetch(`/api/admin/chat/${conversationId}`, { cache: "no-store" });
+        if (res.ok) {
+          const data = (await res.json()) as { email?: string | null; emailSource?: EmailSource | null };
+          found = { email: data.email ?? null, emailSource: data.emailSource ?? null };
+        }
+      } catch {
+        /* fall through to the notice */
+      }
+      if (!found?.email) {
+        showNotice("info", "No email address on file for this conversation yet. Ask for one in the chat.");
+        return;
+      }
+      setWho((w) => ({ ...w, ...found }));
+    }
+    setEmailError(null);
+    setEmailOpen(true);
+  };
+
+  /* Not while a send is in flight: the result would land on a closed
+     composer and a failure would go unseen. */
+  const closeEmail = useCallback(() => {
+    if (emailSending) return;
+    setEmailOpen(false);
+    emailButtonRef.current?.focus();
+  }, [emailSending]);
+
+  const sendEmailNow = async () => {
+    if (!emailBody.trim() || emailSending) return;
+    setEmailSending(true);
+    setEmailError(null);
+    try {
+      /* No address in the request: the route resolves it from the thread. */
+      const res = await fetch(`/api/admin/chat/${conversationId}/email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subject: emailSubject, body: emailBody }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        to?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setEmailError(
+          res.status === 401
+            ? "Your admin session has ended, so the email was not sent. Sign in again in another tab, then press Send."
+            : (data.error ?? "The email was not sent. Please try again."),
+        );
+        return;
+      }
+      setEmailSubject("");
+      setEmailBody("");
+      setEmailOpen(false);
+      showNotice("ok", `Email sent to ${data.to ?? who.email}`);
+      emailButtonRef.current?.focus();
+    } catch {
+      setEmailError("Network error, so the email was not sent. Please try again.");
+    } finally {
+      setEmailSending(false);
+    }
+  };
 
   function startReply(m: ChatMessage) {
     if (editing) cancelEdit();
@@ -835,13 +956,13 @@ function Thread({
             does not swap one representation of a person for another. No flag
             here: `who` carries no country, and the list row already has it. */}
         <ChatAvatar
-          name={who.name || who.email || who.codename || "Unidentified visitor"}
-          seed={who.email || who.codename || undefined}
+          name={who.name || accountEmail || who.codename || "Unidentified visitor"}
+          seed={accountEmail || who.codename || undefined}
           size="sm"
         />
         <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-bourbon-deep">
-          {who.name || who.email || who.codename || "Unidentified visitor"}
+          {who.name || accountEmail || who.codename || "Unidentified visitor"}
         </p>
         {/* Typing outranks the address: while it is up it is the only thing
             on this line that is changing, and it is the reason to wait before
@@ -877,6 +998,64 @@ function Thread({
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
             Online
           </span>
+        )}
+        {/* Always there, so the feature is never silently missing. With no
+            address it is aria-disabled rather than disabled: it stays
+            focusable and a tap says why, which a tooltip cannot on a phone. */}
+        <button
+          ref={emailButtonRef}
+          type="button"
+          onClick={() => void openEmail()}
+          aria-disabled={!who.email}
+          aria-haspopup={who.email ? "dialog" : undefined}
+          aria-label={who.email ? `Send an email to ${who.email}` : "Send email — no email address on file yet"}
+          title={who.email ? `Email ${who.email}` : "No email address on file yet"}
+          className={`flex h-9 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+            who.email
+              ? "cursor-pointer border-bourbon-deep/15 text-bourbon-deep/70 hover:border-bourbon-gold hover:text-bourbon-gold"
+              : "cursor-not-allowed border-bourbon-deep/10 text-bourbon-deep/30"
+          }`}
+        >
+          <svg className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
+            <path d="M4.5 7.5l7.5 5.5 7.5-5.5" />
+          </svg>
+          <span className="hidden sm:inline">Email</span>
+        </button>
+      </div>
+
+      {/* Always mounted, so a screen reader hears the line when it appears. */}
+      <div role="status" aria-live="polite" className="shrink-0">
+        {notice && (
+          <div
+            className={`flex items-center gap-2 border-b px-4 py-2 text-xs ${
+              notice.tone === "ok"
+                ? "border-emerald-100 bg-emerald-50 text-emerald-800"
+                : "border-bourbon-deep/10 bg-bourbon-gold/[0.07] text-bourbon-deep/75"
+            }`}
+          >
+            <svg className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              {notice.tone === "ok" ? (
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              ) : (
+                <>
+                  <circle cx="12" cy="12" r="8.5" />
+                  <path d="M12 11v5M12 8h.01" />
+                </>
+              )}
+            </svg>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{notice.text}</span>
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Dismiss"
+              className="-mr-1 shrink-0 rounded p-1 opacity-60 hover:opacity-100 cursor-pointer"
+            >
+              <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
         )}
       </div>
 
@@ -1048,7 +1227,259 @@ function Thread({
           onConfirm={() => void confirmDelete()}
         />
       )}
+
+      {emailOpen && who.email && (
+        <EmailComposer
+          to={who.email}
+          source={who.emailSource}
+          subject={emailSubject}
+          body={emailBody}
+          sending={emailSending}
+          error={emailError}
+          onSubjectChange={setEmailSubject}
+          onBodyChange={setEmailBody}
+          onSend={() => void sendEmailNow()}
+          onClose={closeEmail}
+        />
+      )}
     </>
+  );
+}
+
+/* None of these proves they own the mailbox: the chat's email step makes an
+   account from whatever was typed. Say where it came from, nothing more. */
+const SOURCE_LABEL: Record<EmailSource, string> = {
+  account: "The email on their customer account",
+  order: "The email on their order",
+  visitor: "Given on the website",
+};
+
+/**
+ * Compose an email to the person in the open thread. Full screen on a phone,
+ * with Send in the top bar where the keyboard cannot cover it; a centred
+ * dialog from sm up, with Send at the bottom where a desktop hand looks.
+ * The draft is the thread's state, not this component's.
+ */
+function EmailComposer({
+  to,
+  source,
+  subject,
+  body,
+  sending,
+  error,
+  onSubjectChange,
+  onBodyChange,
+  onSend,
+  onClose,
+}: {
+  to: string;
+  source: EmailSource | null;
+  subject: string;
+  body: string;
+  sending: boolean;
+  error: string | null;
+  onSubjectChange: (v: string) => void;
+  onBodyChange: (v: string) => void;
+  onSend: () => void;
+  onClose: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const canSend = Boolean(body.trim()) && !sending;
+
+  /* The words are what there is to write, so the cursor starts there — at
+     the end, when a kept draft is reopened. The page behind holds still. */
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
+    const { overflow } = document.body.style;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+
+  /* Escape closes (the draft survives) and Tab stays inside the dialog. On
+     the window, so it holds wherever inside the page focus happens to be. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      const panel = panelRef.current;
+      if (e.key !== "Tab" || !panel) return;
+      const items = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), input:not([disabled]), textarea:not([disabled])",
+        ),
+      ).filter((el) => el.getClientRects().length > 0);
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !panel.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !panel.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const sendLabel = sending ? "Sending…" : "Send";
+  /* text-base below sm: iOS zooms the page into any field under 16px. */
+  const field =
+    "w-full rounded-lg border px-3 py-2 text-base text-bourbon-deep placeholder:text-bourbon-deep/40 focus:border-bourbon-gold focus:outline-none sm:text-sm";
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[210] flex bg-black/40 sm:items-center sm:justify-center sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="chat-email-title"
+        aria-busy={sending}
+        onClick={(e) => e.stopPropagation()}
+        className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:rounded-xl sm:shadow-2xl"
+      >
+        <div className="flex shrink-0 items-center gap-2 border-b border-bourbon-deep/10 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={sending}
+            aria-label="Close — your draft is kept"
+            className="shrink-0 rounded-lg p-1.5 text-bourbon-deep/60 hover:bg-bourbon-deep/5 hover:text-bourbon-deep transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+          <h2 id="chat-email-title" className="min-w-0 flex-1 truncate text-base font-semibold text-bourbon-deep">
+            New email
+          </h2>
+          <button
+            type="button"
+            onClick={onSend}
+            disabled={!canSend}
+            className="shrink-0 rounded-lg bg-bourbon-gold px-4 py-2 text-sm font-medium text-bourbon-deep hover:bg-bourbon-amber disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed sm:hidden"
+          >
+            {sendLabel}
+          </button>
+        </div>
+
+        {/* Up top, so it is in sight on a phone with the keyboard open. */}
+        {error && (
+          <p role="alert" className="shrink-0 border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">
+            {error}
+          </p>
+        )}
+
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
+          <div>
+            <label htmlFor="chat-email-to" className="mb-1.5 block text-xs font-medium text-bourbon-deep">
+              To
+            </label>
+            <input
+              id="chat-email-to"
+              value={to}
+              readOnly
+              aria-describedby={source ? "chat-email-to-source" : undefined}
+              className={`${field} border-bourbon-deep/10 bg-bourbon-deep/[0.03] text-bourbon-deep/80`}
+            />
+            {source && (
+              <p id="chat-email-to-source" className="mt-1 text-[11px] text-bourbon-deep/45">
+                {SOURCE_LABEL[source]}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="chat-email-subject" className="mb-1.5 block text-xs font-medium text-bourbon-deep">
+              Subject
+            </label>
+            <input
+              id="chat-email-subject"
+              value={subject}
+              onChange={(e) => onSubjectChange(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter moves on to the message, as in a mail app — it never sends.
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  bodyRef.current?.focus();
+                }
+              }}
+              readOnly={sending}
+              maxLength={EMAIL_SUBJECT_MAX}
+              placeholder={EMAIL_DEFAULT_SUBJECT}
+              enterKeyHint="next"
+              className={`${field} border-bourbon-deep/15 bg-white`}
+            />
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col">
+            <label htmlFor="chat-email-body" className="mb-1.5 block text-xs font-medium text-bourbon-deep">
+              Message
+            </label>
+            <textarea
+              id="chat-email-body"
+              ref={bodyRef}
+              value={body}
+              onChange={(e) => onBodyChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  e.preventDefault();
+                  if (canSend) onSend();
+                }
+              }}
+              readOnly={sending}
+              rows={9}
+              maxLength={EMAIL_BODY_MAX}
+              aria-describedby="chat-email-hint"
+              className={`${field} min-h-[10rem] flex-1 resize-none border-bourbon-deep/15 bg-white leading-relaxed sm:resize-y`}
+            />
+            <p id="chat-email-hint" className="mt-1.5 text-[11px] leading-relaxed text-bourbon-deep/50">
+              Goes to their inbox, not this chat, with a button back to us.
+              Replies land in the support mailbox. Never put payment details in
+              an email.
+            </p>
+          </div>
+        </div>
+
+        <div className="hidden shrink-0 items-center gap-2 border-t border-bourbon-deep/10 px-4 py-3 sm:flex">
+          <span className="mr-auto text-[11px] tabular-nums text-bourbon-deep/40">
+            {body.length}/{EMAIL_BODY_MAX} · Ctrl or ⌘ + Enter sends
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={sending}
+            className="cursor-pointer rounded-lg px-4 py-2 text-sm font-medium text-bourbon-deep hover:bg-black/5 disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onSend}
+            disabled={!canSend}
+            className="cursor-pointer rounded-lg bg-bourbon-gold px-4 py-2 text-sm font-medium text-bourbon-deep hover:bg-bourbon-amber disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {sendLabel}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
