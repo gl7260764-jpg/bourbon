@@ -1,4 +1,4 @@
-import { DISTILLERY } from "@/lib/locations";
+import { DISTILLERY, POSTAL_LINE } from "@/lib/locations";
 import type { FollowUpDraft } from "@/lib/follow-up-constants";
 
 /**
@@ -72,9 +72,7 @@ export function buildFollowUpEmail(input: {
         <p style="font-size:12px;line-height:1.6;color:#A8A29E;margin:0;padding-top:16px;border-top:1px solid #E7E5E4">
           You are receiving this because you placed order ${esc(draft.orderNumber)}
           with us. Reply to this email and a person will read it.<br>
-          ${esc(DISTILLERY.name)}, ${esc(DISTILLERY.streetAddress)},
-          ${esc(DISTILLERY.addressLocality)}, ${esc(DISTILLERY.addressRegion)}
-          ${esc(DISTILLERY.postalCode)} &middot; ${esc(DISTILLERY.email)}
+          ${esc(POSTAL_LINE)} &middot; ${esc(DISTILLERY.email)}
         </p>
       </div>`;
 
@@ -90,7 +88,7 @@ export function buildFollowUpEmail(input: {
     "",
     `You are receiving this because you placed order ${draft.orderNumber} with us.`,
     "Reply to this email and a person will read it.",
-    `${DISTILLERY.name}, ${DISTILLERY.streetAddress}, ${DISTILLERY.addressLocality}, ${DISTILLERY.addressRegion} ${DISTILLERY.postalCode}`,
+    POSTAL_LINE,
     DISTILLERY.email,
   ].join("\n");
 

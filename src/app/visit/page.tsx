@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { DISTILLERY, LOCATIONS } from "@/lib/locations";
+import { DISTILLERY, LOCATIONS, SHOP } from "@/lib/locations";
 
 const SITE_URL = "https://bourbonoaklover.com";
 
@@ -43,10 +43,10 @@ export const metadata: Metadata = {
   },
 };
 
-/* Every page in this section describes the same single distillery, so the NAP
-   block below is rendered straight from DISTILLERY rather than retyped — a
-   drifting address or phone number across location pages is the fastest way to
-   break local search consistency. */
+/* Every page in this section describes the same distillery and shop, so the
+   NAP block below is rendered straight from DISTILLERY and SHOP rather than
+   retyped — a drifting address or phone number across location pages is the
+   fastest way to break local search consistency. */
 const PHONE_DISPLAY = DISTILLERY.telephone.replace(
   /^\+1-(\d{3})-(\d{3})-(\d{4})$/,
   "($1) $2-$3",
@@ -129,11 +129,13 @@ export default function VisitIndexPage() {
         <div className="w-16 sm:w-20 h-0.5 bg-bourbon-gold mb-5" />
         <div className="max-w-2xl space-y-4">
           <p className="text-bourbon-stone text-sm sm:text-lg leading-relaxed">
-            Bourbon &amp; Oak has one site: the working distillery at 1876 Oak
-            Barrel Lane in Bardstown, Kentucky, where the family has made and
-            matured bourbon since 1876. There are no branch stores and no second
-            addresses — everything with our name on it comes off that one piece
-            of ground.
+            Bourbon &amp; Oak makes its bourbon in one place: the working
+            distillery at 1876 Oak Barrel Lane in Bardstown, Kentucky, where the
+            family has made and matured bourbon since 1876 — everything with our
+            name on it comes off that one piece of ground. Our one other address
+            is the shop at{" "}
+            {SHOP.streetAddress} in {SHOP.addressLocality}, where online orders
+            ship from. There are no branch stores beyond those two.
           </p>
           <p className="text-bourbon-stone text-sm sm:text-lg leading-relaxed">
             So the pages below are not locations. They are directions. Each one
@@ -286,7 +288,7 @@ export default function VisitIndexPage() {
           </section>
         )}
 
-        {/* The real, single NAP */}
+        {/* The real NAP: the distillery, then the shop */}
         <section className="bg-bourbon-deep text-bourbon-cream p-6 sm:p-10 lg:p-12">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
             <div>
@@ -324,6 +326,23 @@ export default function VisitIndexPage() {
                 scheduled bus service reaches Bardstown, so plan on a car or a
                 booked tour coach.
               </p>
+
+              <div className="mt-8 pt-6 border-t border-bourbon-cream/10">
+                <p className="text-bourbon-gold text-[10px] sm:text-xs tracking-[0.3em] uppercase mb-3">
+                  Our Shop
+                </p>
+                <address className="not-italic text-bourbon-cream/70 text-sm sm:text-base leading-relaxed space-y-1">
+                  <p>{SHOP.streetAddress}</p>
+                  <p>
+                    {SHOP.addressLocality}, {SHOP.addressRegion}{" "}
+                    {SHOP.postalCode}
+                  </p>
+                </address>
+                <p className="text-bourbon-cream/50 text-xs sm:text-sm leading-relaxed mt-3 max-w-md">
+                  Online orders ship from here. Tours and tastings are at the
+                  distillery in Bardstown.
+                </p>
+              </div>
             </div>
 
             <div className="lg:border-l lg:border-bourbon-cream/10 lg:pl-12">

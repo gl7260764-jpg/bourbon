@@ -3,7 +3,7 @@ import { Playfair_Display, Inter } from "next/font/google";
 import SiteChrome from "@/components/SiteChrome";
 import InstallPrompt from "@/components/InstallPrompt";
 import AppInstallReporter from "@/components/AppInstallReporter";
-import { DISTILLERY } from "@/lib/locations";
+import { DISTILLERY, SHOP } from "@/lib/locations";
 import { SOCIAL_PROFILES } from "@/lib/social";
 import "./globals.css";
 
@@ -98,18 +98,19 @@ const organizationJsonLd = {
   description:
     "Family-owned Kentucky bourbon distillery in Bardstown — single-barrel, small-batch and allocated Kentucky bourbon since 1876.",
   foundingDate: "1876",
-  /* Read from DISTILLERY rather than retyped. locations.ts calls itself the
-     source of truth for NAP "across every location page and the Organization
-     schema in layout.tsx — these must never disagree", and a second hardcoded
-     copy here is precisely how they come to disagree. */
-  address: {
+  /* Read from DISTILLERY and SHOP rather than retyped. locations.ts calls
+     itself the source of truth for NAP "across every location page and the
+     Organization schema in layout.tsx — these must never disagree", and a
+     second hardcoded copy here is precisely how they come to disagree. Two
+     sites, two addresses: Google's Organization markup takes a list. */
+  address: [DISTILLERY, SHOP].map((site) => ({
     "@type": "PostalAddress",
-    streetAddress: DISTILLERY.streetAddress,
-    addressLocality: DISTILLERY.addressLocality,
-    addressRegion: DISTILLERY.addressRegion,
-    postalCode: DISTILLERY.postalCode,
-    addressCountry: DISTILLERY.addressCountry,
-  },
+    streetAddress: site.streetAddress,
+    addressLocality: site.addressLocality,
+    addressRegion: site.addressRegion,
+    postalCode: site.postalCode,
+    addressCountry: site.addressCountry,
+  })),
   contactPoint: {
     "@type": "ContactPoint",
     telephone: DISTILLERY.telephone,

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { SHOP } from "@/lib/locations";
 
 export const metadata: Metadata = {
   title: "Press & Media | Bourbon & Oak Distillery",
@@ -90,6 +91,16 @@ export default function PressPage() {
                 1876 Oak Barrel Lane
                 <br />
                 Bardstown, KY 40004
+              </p>
+            </div>
+            <div>
+              <p className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-1">
+                Shop &amp; mailing address
+              </p>
+              <p className="text-bourbon-deep">
+                {SHOP.streetAddress}
+                <br />
+                {SHOP.addressLocality}, {SHOP.addressRegion} {SHOP.postalCode}
               </p>
             </div>
           </div>

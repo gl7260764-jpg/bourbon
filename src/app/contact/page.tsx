@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { SHOP } from "@/lib/locations";
 import { SOCIAL_ICON_PATHS, SOCIAL_PROFILES } from "@/lib/social";
 import ContactForm from "./ContactForm";
 import OpenStatus from "./OpenStatus";
@@ -220,6 +221,17 @@ export default function ContactPage() {
             >
               Plan a visit
             </Link>
+          </Channel>
+
+          <Channel icon={PinIcon} label="Shop">
+            <p className="text-bourbon-deep text-sm leading-relaxed">
+              {SHOP.streetAddress}
+              <br />
+              {SHOP.addressLocality}, {SHOP.addressRegion} {SHOP.postalCode}
+            </p>
+            <p className="mt-2 text-bourbon-stone text-sm leading-relaxed">
+              Online orders ship from here.
+            </p>
           </Channel>
         </aside>
       </div>

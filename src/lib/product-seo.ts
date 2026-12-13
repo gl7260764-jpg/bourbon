@@ -939,8 +939,8 @@ export function buildProductMeta(p: ProductMetaInput): ProductMeta {
   );
   const description = trimAtWord(
     p.subtitle?.trim()
-      ? `${p.subtitle.trim()} Buy ${p.name} online — see current price and availability. Ships from our Bardstown cellar.`
-      : `Buy ${p.name} online — ${age}Kentucky bourbon at ${p.proof} proof. See current price, tasting notes and availability. Ships from our Bardstown cellar.`,
+      ? `${p.subtitle.trim()} Buy ${p.name} online — see current price and availability. Ships from our Lexington shop.`
+      : `Buy ${p.name} online — ${age}Kentucky bourbon at ${p.proof} proof. See current price, tasting notes and availability. Ships from our Lexington shop.`,
     158,
   );
 

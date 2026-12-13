@@ -1,6 +1,6 @@
 import type { Invoice, Order, OrderItem, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DISTILLERY } from "@/lib/locations";
+import { DISTILLERY, SHOP } from "@/lib/locations";
 import {
   orderAddOnLines,
   orderDiscountLines,
@@ -20,7 +20,7 @@ import {
  * editing in place.
  */
 
-/** Seller identity. Single source of truth is DISTILLERY, used by schema.org too. */
+/** Seller identity, from DISTILLERY and SHOP in locations.ts, which schema.org reads too. */
 export interface InvoiceParty {
   name: string;
   lines: string[];
@@ -136,11 +136,14 @@ export function formatIssueDate(iso: string): string {
   });
 }
 
+/* The seller's address is the shop's: orders are sold and shipped from
+   Lexington, and post reaches us there. An invoice already issued keeps the
+   address it was issued with — this is frozen into each one. */
 const SELLER: InvoiceParty = {
   name: DISTILLERY.name,
   lines: [
-    DISTILLERY.streetAddress,
-    `${DISTILLERY.addressLocality}, ${DISTILLERY.addressRegion} ${DISTILLERY.postalCode}`,
+    SHOP.streetAddress,
+    `${SHOP.addressLocality}, ${SHOP.addressRegion} ${SHOP.postalCode}`,
     "United States",
   ],
   /* The seller's own number, now that there is a real one to print. It was

@@ -1,4 +1,4 @@
-import { DISTILLERY } from "@/lib/locations";
+import { POSTAL_LINE } from "@/lib/locations";
 import type { CampaignFields } from "@/lib/campaign-constants";
 
 /**
@@ -167,7 +167,7 @@ function bodyHtml(body: string): string {
 }
 
 function postalLine(): string {
-  return `${DISTILLERY.name} · ${DISTILLERY.streetAddress}, ${DISTILLERY.addressLocality}, ${DISTILLERY.addressRegion} ${DISTILLERY.postalCode}`;
+  return POSTAL_LINE;
 }
 
 export function renderCampaignHtml(

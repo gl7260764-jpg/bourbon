@@ -20,7 +20,7 @@ export async function generateMetadata({
     if (cat) {
       const description =
         cat.description ??
-        `Shop ${cat.name} Kentucky bourbon online — hand-selected bottles, allocated releases, shipped from our Bardstown cellar.`;
+        `Shop ${cat.name} Kentucky bourbon online — hand-selected bottles, allocated releases, shipped from our Lexington shop.`;
       return {
         title: `${cat.name} Bourbon — Buy Online | Bourbon & Oak`,
         description: description.slice(0, 158),
@@ -37,7 +37,7 @@ export async function generateMetadata({
   return {
     title: "Buy Kentucky Bourbon Online — Single Barrel & Small Batch",
     description:
-      "Shop Kentucky bourbon, rye whiskey, Pappy Van Winkle and allocated releases. Hand-selected bottles shipped from our Bardstown cellar.",
+      "Shop Kentucky bourbon, rye whiskey, Pappy Van Winkle and allocated releases. Hand-selected bottles shipped from our Lexington shop.",
     alternates: { canonical: "/shop" },
     openGraph: {
       title: "Buy Kentucky Bourbon Online — Single Barrel & Small Batch",

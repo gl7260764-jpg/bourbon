@@ -1,11 +1,12 @@
 // Location / visitor landing pages.
 //
-// Bourbon & Oak has ONE physical site — the distillery at 1876 Oak Barrel Lane,
-// Bardstown KY. Everything here must stay consistent with that. A page for a
-// city we do not operate in is written as a *catchment* page ("we are 40 miles
-// south of you, here is how to get here"), never as a second storefront:
-// inventing branch locations misleads customers and is exactly the pattern
-// Google's local spam policy targets.
+// Bourbon & Oak has TWO physical sites and no more: the distillery at 1876 Oak
+// Barrel Lane, Bardstown KY, and the shop at 1999 Harrodsburg Rd, Lexington KY,
+// where online orders ship from. Everything here must stay consistent with
+// that. A page for a city we do not operate in is written as a *catchment* page
+// ("we are 40 miles south of you, here is how to get here"), never as another
+// storefront: inventing branch locations misleads customers and is exactly the
+// pattern Google's local spam policy targets.
 //
 // To add a location: append to LOCATIONS. /visit/[city] and the sitemap pick it
 // up automatically.
@@ -61,6 +62,34 @@ export const DISTILLERY = {
   longitude: "-85.4669",
 } as const;
 
+// The shop, the second real site: online orders are packed and shipped from
+// here and post reaches us here, so it is the seller address on invoices and
+// the postal address in email footers. It shares the distillery's phone and
+// email, one support desk for both. No coordinates: none are on record, and a
+// guessed map pin is worse than none.
+export const SHOP = {
+  streetAddress: "1999 Harrodsburg Rd",
+  addressLocality: "Lexington",
+  addressRegion: "KY",
+  postalCode: "40503",
+  addressCountry: "US",
+} as const;
+
+type StreetAddress = {
+  streetAddress: string;
+  addressLocality: string;
+  addressRegion: string;
+  postalCode: string;
+};
+
+/** One line, e.g. "1999 Harrodsburg Rd, Lexington, KY 40503". */
+export function addressLine(a: StreetAddress): string {
+  return `${a.streetAddress}, ${a.addressLocality}, ${a.addressRegion} ${a.postalCode}`;
+}
+
+/** The postal address printed at the foot of every email we send. */
+export const POSTAL_LINE = `Bourbon & Oak, ${addressLine(SHOP)}`;
+
 /* TODO (owner): no opening hours are published anywhere on the site, so none
    are emitted in schema. Publishing wrong hours is worse than publishing none —
    Google surfaces them directly in the local panel. Add real hours here and
@@ -73,7 +102,7 @@ export const LOCATIONS: Location[] = [
     city: "Bardstown",
     isPrimarySite: true,
     cardSummary:
-      "Our one and only site — the working distillery, the rickhouses and the tasting room, on the same ground since 1876.",
+      "The distillery itself — the stills, the rickhouses and the tasting room, on the same ground since 1876.",
     driveNote: "1876 Oak Barrel Lane · free on-site parking",
     title: "Visit the Distillery in Bardstown",
     h1: "Visit Our Distillery in Bardstown, Kentucky",
@@ -279,20 +308,20 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "lexington",
-    updatedAt: "2026-08-20",
+    updatedAt: "2026-12-13",
     city: "Lexington",
     isPrimarySite: false,
     cardSummary:
-      "An hour west along the Bluegrass Parkway, past more of the Kentucky Bourbon Trail than any other approach.",
+      "Our shop is on Harrodsburg Road. The distillery is an hour west along the Bluegrass Parkway, past more of the Kentucky Bourbon Trail than any other approach.",
     driveNote:
       "59 miles · about 1 hr 5 min via US-60 and the Bluegrass Parkway",
     title: "Visiting From Lexington",
     h1: "A Bourbon Distillery an Hour From Lexington",
     subtitle:
-      "We are not in Lexington — we are 59 miles west in Bardstown, at the far end of the Bluegrass Parkway. It is the easiest hour's drive in Kentucky bourbon.",
+      "Our shop is here, at 1999 Harrodsburg Rd. The distillery is 59 miles west in Bardstown, at the far end of the Bluegrass Parkway — the easiest hour's drive in Kentucky bourbon.",
     metaTitle: "Bourbon Distillery Near Lexington, KY | Bourbon & Oak",
     metaDescription:
-      "Looking for a bourbon distillery near Lexington? Bourbon & Oak is 59 miles west in Bardstown — about an hour on the Bluegrass Parkway. Routes, timings, and how to plan the day.",
+      "Bourbon & Oak's shop is at 1999 Harrodsburg Rd, Lexington, and the distillery is 59 miles west in Bardstown — about an hour on the Bluegrass Parkway. Routes, timings, and how to plan the day.",
     keywords: [
       "bourbon distillery near Lexington",
       "Lexington to Bardstown",
@@ -303,15 +332,28 @@ export const LOCATIONS: Location[] = [
       "things to do near Lexington Kentucky",
       "Lexington bourbon tour",
       "bourbon distillery near me Lexington",
+      "bourbon shop Lexington KY",
+      "Harrodsburg Road bourbon",
     ],
     heroImage: "/shop-shelves.webp",
     heroAlt:
-      "Backlit shelves of Kentucky bourbon in the Bourbon & Oak shop, an hour west of Lexington in Bardstown",
+      "Backlit shelves of Kentucky bourbon at Bourbon & Oak",
     intro: [
-      "Bourbon & Oak is not in Lexington. Our distillery is in Bardstown, 59 miles west, and there is no second site — one address, one phone number, one set of rickhouses, the same ones the family has been filling since 1876. If a listing offers you a Lexington branch of a Bardstown distillery, it is a shop, not a distillery.",
-      "What Lexington does have is the best road to us. The Bluegrass Parkway begins a short drive from the city's western edge and runs straight into bourbon country on a road that is almost never busy. This page covers that drive, what is worth stopping for along it, and how to turn the trip into a proper day out rather than two hours of windscreen.",
+      "Bourbon & Oak has two addresses, and one of them is in Lexington: our shop at 1999 Harrodsburg Rd, which is also where online orders ship from. The distillery is not here. It is in Bardstown, 59 miles west — one set of rickhouses, the same ones the family has been filling since 1876, and the only place we make whiskey.",
+      "Lexington also has the best road to the distillery. The Bluegrass Parkway begins a short drive from the city's western edge and runs straight into bourbon country on a road that is almost never busy. This page covers that drive, what is worth stopping for along it, and how to turn the trip into a proper day out rather than two hours of windscreen.",
     ],
     sections: [
+      {
+        heading: "Our Lexington Shop",
+        paragraphs: [
+          "The shop on Harrodsburg Road is our second address. Online orders are packed and shipped from here, and it is where post reaches us. The stills, the rickhouses and the tours are all at the distillery in Bardstown.",
+        ],
+        list: [
+          "1999 Harrodsburg Rd, Lexington, KY 40503",
+          "Phone: (270) 681-2429",
+          "Email: support@bourbonoaklover.com",
+        ],
+      },
       {
         heading: "The Drive From Lexington",
         paragraphs: [
@@ -378,7 +420,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak distillery in Lexington?",
         answer:
-          "No. We have one site only — 1876 Oak Barrel Lane, Bardstown, Kentucky 40004, about an hour west of Lexington. There are other distilleries in and around Lexington, but none of them are ours.",
+          "No. The distillery is at 1876 Oak Barrel Lane, Bardstown, Kentucky 40004, about an hour west of Lexington. What we have in Lexington is our shop, at 1999 Harrodsburg Rd, Lexington, KY 40503, which is where online orders ship from.",
       },
       {
         question: "What is the best route from Lexington to Bardstown?",
@@ -399,13 +441,13 @@ export const LOCATIONS: Location[] = [
       {
         question: "Do you ship bourbon to Lexington?",
         answer:
-          "Yes. Kentucky permits direct-to-consumer shipping, so Lexington addresses are straightforward. Availability for allocated releases changes constantly — the online collection shows what is actually in stock.",
+          "Yes. Orders ship from our shop on Harrodsburg Road, and Kentucky permits direct-to-consumer shipping, so Lexington addresses are straightforward. Availability for allocated releases changes constantly — the online collection shows what is actually in stock.",
       },
     ],
   },
   {
     slug: "cincinnati",
-    updatedAt: "2026-08-20",
+    updatedAt: "2026-12-13",
     city: "Cincinnati",
     isPrimarySite: false,
     cardSummary:
@@ -504,7 +546,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a bourbon distillery near Cincinnati?",
         answer:
-          "Not one of ours. Bourbon & Oak has a single site, in Bardstown, Kentucky, about two hours south. Bardstown is the closest place to Cincinnati where several working bourbon distilleries sit within a few minutes of each other.",
+          "Not one of ours. Bourbon & Oak has a single distillery, in Bardstown, Kentucky, about two hours south. Bardstown is the closest place to Cincinnati where several working bourbon distilleries sit within a few minutes of each other.",
       },
       {
         question:
@@ -531,7 +573,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "nashville",
-    updatedAt: "2026-08-20",
+    updatedAt: "2026-12-13",
     city: "Nashville",
     isPrimarySite: false,
     cardSummary:
@@ -630,7 +672,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a bourbon distillery near Nashville?",
         answer:
-          "Tennessee has a strong whiskey trail of its own, but Bourbon & Oak is not part of it. We have one site, in Bardstown, Kentucky, 154 miles north — the closest point where several working bourbon distilleries sit within minutes of each other.",
+          "Tennessee has a strong whiskey trail of its own, but Bourbon & Oak is not part of it. Our distillery is in Bardstown, Kentucky, 154 miles north — the closest point where several working bourbon distilleries sit within minutes of each other.",
       },
       {
         question: "Is Bardstown in a different time zone from Nashville?",
@@ -658,7 +700,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "frankfort",
-    updatedAt: "2026-08-22",
+    updatedAt: "2026-12-13",
     city: "Frankfort",
     isPrimarySite: false,
     cardSummary:
@@ -746,7 +788,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak in Frankfort?",
         answer:
-          "No. We have one site, the distillery at 1876 Oak Barrel Lane in Bardstown. Frankfort is an hour away by car and there is no branch, shop or tasting room in the capital.",
+          "No. The distillery is at 1876 Oak Barrel Lane in Bardstown, an hour away by car, and our only shop is in Lexington. There is no branch, shop or tasting room in the capital.",
       },
       {
         question: "Can I visit Frankfort and Bardstown in one day?",
@@ -772,7 +814,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "indianapolis",
-    updatedAt: "2026-08-22",
+    updatedAt: "2026-12-13",
     city: "Indianapolis",
     isPrimarySite: false,
     cardSummary:
@@ -866,7 +908,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak in Indianapolis?",
         answer:
-          "No. There is one site, the distillery at 1876 Oak Barrel Lane in Bardstown, Kentucky. Nothing in Indiana — this page exists to help you get here, not to imply a branch.",
+          "No. There is one distillery, at 1876 Oak Barrel Lane in Bardstown, Kentucky, and one shop, in Lexington. Nothing in Indiana — this page exists to help you get here, not to imply a branch.",
       },
       {
         question: "Do I lose an hour driving from Indianapolis to Bardstown?",
@@ -892,7 +934,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "chicago",
-    updatedAt: "2026-08-22",
+    updatedAt: "2026-12-13",
     city: "Chicago",
     isPrimarySite: false,
     cardSummary:
@@ -985,7 +1027,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak in Chicago?",
         answer:
-          "No. We have one site, the distillery in Bardstown, Kentucky. There is nothing in Chicago or anywhere in Illinois — this page is about reaching us, not a local branch.",
+          "No. We have one distillery, in Bardstown, Kentucky, and one shop, in Lexington. There is nothing in Chicago or anywhere in Illinois — this page is about reaching us, not a local branch.",
       },
       {
         question: "Is it better to fly or drive from Chicago?",
@@ -1011,7 +1053,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "columbus",
-    updatedAt: "2026-08-29",
+    updatedAt: "2026-12-13",
     city: "Columbus",
     isPrimarySite: false,
     cardSummary:
@@ -1097,7 +1139,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak in Columbus?",
         answer:
-          "No. There is one site, the distillery at 1876 Oak Barrel Lane in Bardstown, Kentucky. Nothing in Ohio — this page exists to help you get here.",
+          "No. There is one distillery, at 1876 Oak Barrel Lane in Bardstown, Kentucky, and one shop, in Lexington. Nothing in Ohio — this page exists to help you get here.",
       },
       {
         question: "Do I lose an hour driving from Columbus?",
@@ -1123,7 +1165,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "st-louis",
-    updatedAt: "2026-08-29",
+    updatedAt: "2026-12-13",
     city: "St. Louis",
     isPrimarySite: false,
     cardSummary:
@@ -1215,7 +1257,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak in St. Louis?",
         answer:
-          "No. We have one site, the distillery in Bardstown, Kentucky. There is nothing in Missouri — this page is about reaching us, not a local branch.",
+          "No. We have one distillery, in Bardstown, Kentucky, and one shop, in Lexington. There is nothing in Missouri — this page is about reaching us, not a local branch.",
       },
       {
         question: "Do I lose time driving from St. Louis to Bardstown?",
@@ -1241,7 +1283,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "atlanta",
-    updatedAt: "2026-08-29",
+    updatedAt: "2026-12-13",
     city: "Atlanta",
     isPrimarySite: false,
     cardSummary:
@@ -1334,7 +1376,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak in Atlanta?",
         answer:
-          "No. We have one site, the distillery in Bardstown, Kentucky. There is nothing in Georgia — this page is about reaching us, not a local branch.",
+          "No. We have one distillery, in Bardstown, Kentucky, and one shop, in Lexington. There is nothing in Georgia — this page is about reaching us, not a local branch.",
       },
       {
         question: "Is it better to fly or drive from Atlanta?",
@@ -1360,7 +1402,7 @@ export const LOCATIONS: Location[] = [
   },
   {
     slug: "detroit",
-    updatedAt: "2026-08-29",
+    updatedAt: "2026-12-13",
     city: "Detroit",
     isPrimarySite: false,
     cardSummary:
@@ -1453,7 +1495,7 @@ export const LOCATIONS: Location[] = [
       {
         question: "Is there a Bourbon & Oak in Detroit?",
         answer:
-          "No. There is one site, the distillery at 1876 Oak Barrel Lane in Bardstown, Kentucky. Nothing in Michigan — this page exists to help you get here.",
+          "No. There is one distillery, at 1876 Oak Barrel Lane in Bardstown, Kentucky, and one shop, in Lexington. Nothing in Michigan — this page exists to help you get here.",
       },
       {
         question: "Do I lose an hour driving from Detroit?",

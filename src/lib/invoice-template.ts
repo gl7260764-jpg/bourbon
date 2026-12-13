@@ -1,3 +1,4 @@
+import { POSTAL_LINE } from "@/lib/locations";
 import {
   type InvoiceSnapshot,
   STATUS_LABEL,
@@ -346,7 +347,7 @@ export function renderInvoiceEmail(
 
     <tr><td style="padding:16px 4px 0;font:400 11px/1.7 Inter,Arial,sans-serif;color:${MUTED};text-align:center">
       Questions about this invoice? Just reply to this email.<br>
-      Bourbon &amp; Oak Distillery, Bardstown, Kentucky
+      ${esc(POSTAL_LINE)}
     </td></tr>
   </table>
 </body></html>`;
@@ -370,7 +371,7 @@ export function renderInvoiceEmail(
     opts.viewUrl ? `View online: ${opts.viewUrl}` : null,
     "",
     "Questions about this invoice? Just reply to this email.",
-    "Bourbon & Oak Distillery, Bardstown, Kentucky",
+    POSTAL_LINE,
   ]
     /* null is a line that did not apply; "" is a deliberate blank one. The
        old filter dropped both, which ran every paragraph together. */
