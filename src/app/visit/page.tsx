@@ -1,26 +1,26 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { DISTILLERY, LOCATIONS, SHOP } from "@/lib/locations";
+import { BUSINESS, LOCATIONS, SHOP } from "@/lib/locations";
 
 const SITE_URL = "https://bourbonoaklover.com";
 
-const TITLE = "Visit & Locations | Bourbon & Oak Distillery, Bardstown KY";
+const TITLE = "Visit Our Shop | Bourbon & Oak, Lexington KY";
 const DESCRIPTION =
-  "One distillery, in Bardstown, Kentucky. Directions, drive times and trip plans from Louisville, Lexington, Cincinnati and Nashville, plus the address, phone and parking.";
+  "One shop, at 1999 Harrodsburg Rd in Lexington, Kentucky. Directions and drive times from Louisville, Cincinnati, Nashville and beyond, plus the address, phone and how we ship.";
 
 export const metadata: Metadata = {
   title: TITLE,
   description: DESCRIPTION,
   keywords: [
     "visit Bourbon & Oak",
-    "bourbon distillery Bardstown Kentucky",
-    "Kentucky Bourbon Trail directions",
-    "bourbon distillery near me",
-    "distillery day trip Kentucky",
-    "Bardstown distillery address",
-    "Kentucky bourbon tour locations",
-    "how to get to Bardstown Kentucky",
+    "bourbon shop Lexington Kentucky",
+    "Bourbon & Oak address",
+    "bourbon store near me",
+    "Harrodsburg Road bourbon",
+    "Kentucky bourbon shop",
+    "bourbon day trip Kentucky",
+    "how to get to Lexington Kentucky",
   ],
   alternates: { canonical: "/visit" },
   openGraph: {
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/visit-shop.webp",
-        alt: "The Bourbon & Oak tasting room in Bardstown, Kentucky",
+        alt: "Shelves of Kentucky bourbon at the Bourbon & Oak shop in Lexington",
       },
     ],
   },
@@ -43,11 +43,11 @@ export const metadata: Metadata = {
   },
 };
 
-/* Every page in this section describes the same distillery and shop, so the
-   NAP block below is rendered straight from DISTILLERY and SHOP rather than
-   retyped — a drifting address or phone number across location pages is the
+/* Every page in this section describes the same single shop, so the NAP
+   block below is rendered straight from BUSINESS and SHOP rather than
+   retyped: a drifting address or phone number across location pages is the
    fastest way to break local search consistency. */
-const PHONE_DISPLAY = DISTILLERY.telephone.replace(
+const PHONE_DISPLAY = BUSINESS.telephone.replace(
   /^\+1-(\d{3})-(\d{3})-(\d{4})$/,
   "($1) $2-$3",
 );
@@ -124,24 +124,21 @@ export default function VisitIndexPage() {
           Visit Us
         </p>
         <h1 className="font-[family-name:var(--font-playfair)] text-4xl sm:text-5xl md:text-6xl font-bold text-bourbon-deep leading-tight mb-3 text-balance">
-          One Distillery, and How to Reach It
+          One Shop, and How to Reach It
         </h1>
         <div className="w-16 sm:w-20 h-0.5 bg-bourbon-gold mb-5" />
         <div className="max-w-2xl space-y-4">
           <p className="text-bourbon-stone text-sm sm:text-lg leading-relaxed">
-            Bourbon &amp; Oak makes its bourbon in one place: the working
-            distillery at 1876 Oak Barrel Lane in Bardstown, Kentucky, where the
-            family has made and matured bourbon since 1876 — everything with our
-            name on it comes off that one piece of ground. Our one other address
-            is the shop at{" "}
-            {SHOP.streetAddress} in {SHOP.addressLocality}, where online orders
-            ship from. There are no branch stores beyond those two.
+            Bourbon &amp; Oak has one address: our shop at{" "}
+            {SHOP.streetAddress}, {SHOP.addressLocality},{" "}
+            {SHOP.addressRegion} {SHOP.postalCode}. Come in and see the bottles
+            on the shelf, and every online order is packed and shipped from
+            the same room. There are no branch stores and no other site.
           </p>
           <p className="text-bourbon-stone text-sm sm:text-lg leading-relaxed">
             So the pages below are not locations. They are directions. Each one
-            covers the real drive from a city people travel to us from — the
-            roads, the timings, where to stay, what else is worth stopping for,
-            and who is going to do the driving.
+            covers the real drive to Lexington from a city people come to us
+            from, and how we ship to you if the drive is too far.
           </p>
         </div>
       </header>
@@ -152,10 +149,10 @@ export default function VisitIndexPage() {
           <section key={loc.slug} className="mb-12 sm:mb-16">
             <div className="flex flex-wrap items-center gap-3 mb-4">
               <span className="px-3 py-1 bg-bourbon-gold text-bourbon-deep text-[10px] sm:text-xs font-semibold tracking-widest uppercase">
-                The Distillery
+                The Shop
               </span>
               <span className="text-bourbon-stone/70 text-[10px] sm:text-xs tracking-widest uppercase">
-                Our only physical site
+                Our only address
               </span>
             </div>
 
@@ -228,8 +225,8 @@ export default function VisitIndexPage() {
             </h2>
             <p className="text-bourbon-stone text-sm sm:text-base leading-relaxed max-w-2xl mb-6 sm:mb-8">
               We are not in any of these cities. Each guide is written from that
-              city to our gate in Bardstown — the mileage, the roads, and what
-              to plan around once you get here.
+              city to our shop in Lexington: the mileage, the roads, and how
+              we ship to you instead.
             </p>
 
             <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8 list-none p-0 m-0">
@@ -288,7 +285,7 @@ export default function VisitIndexPage() {
           </section>
         )}
 
-        {/* The real NAP: the distillery, then the shop */}
+        {/* The real NAP: the shop */}
         <section className="bg-bourbon-deep text-bourbon-cream p-6 sm:p-10 lg:p-12">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12">
             <div>
@@ -296,17 +293,17 @@ export default function VisitIndexPage() {
                 Find Us
               </p>
               <h2 className="font-[family-name:var(--font-playfair)] text-2xl sm:text-3xl font-bold leading-tight mb-5">
-                {DISTILLERY.name}
+                {BUSINESS.name}
               </h2>
               <address className="not-italic text-bourbon-cream/70 text-sm sm:text-base leading-relaxed space-y-1">
-                <p>{DISTILLERY.streetAddress}</p>
+                <p>{SHOP.streetAddress}</p>
                 <p>
-                  {DISTILLERY.addressLocality}, {DISTILLERY.addressRegion}{" "}
-                  {DISTILLERY.postalCode}
+                  {SHOP.addressLocality}, {SHOP.addressRegion}{" "}
+                  {SHOP.postalCode}
                 </p>
                 <p className="pt-3">
                   <a
-                    href={`tel:${DISTILLERY.telephone}`}
+                    href={`tel:${BUSINESS.telephone}`}
                     className="text-bourbon-gold hover:text-bourbon-amber transition-colors"
                   >
                     {PHONE_DISPLAY}
@@ -314,35 +311,17 @@ export default function VisitIndexPage() {
                 </p>
                 <p className="break-words">
                   <a
-                    href={`mailto:${DISTILLERY.email}`}
+                    href={`mailto:${BUSINESS.email}`}
                     className="text-bourbon-gold hover:text-bourbon-amber transition-colors"
                   >
-                    {DISTILLERY.email}
+                    {BUSINESS.email}
                   </a>
                 </p>
               </address>
               <p className="text-bourbon-cream/50 text-xs sm:text-sm leading-relaxed mt-5 max-w-md">
-                Free on-site parking, including coach and RV spaces. No rail or
-                scheduled bus service reaches Bardstown, so plan on a car or a
-                booked tour coach.
+                On Harrodsburg Road (US-68) in southwest Lexington. Online
+                orders are packed and shipped from here.
               </p>
-
-              <div className="mt-8 pt-6 border-t border-bourbon-cream/10">
-                <p className="text-bourbon-gold text-[10px] sm:text-xs tracking-[0.3em] uppercase mb-3">
-                  Our Shop
-                </p>
-                <address className="not-italic text-bourbon-cream/70 text-sm sm:text-base leading-relaxed space-y-1">
-                  <p>{SHOP.streetAddress}</p>
-                  <p>
-                    {SHOP.addressLocality}, {SHOP.addressRegion}{" "}
-                    {SHOP.postalCode}
-                  </p>
-                </address>
-                <p className="text-bourbon-cream/50 text-xs sm:text-sm leading-relaxed mt-3 max-w-md">
-                  Online orders ship from here. Tours and tastings are at the
-                  distillery in Bardstown.
-                </p>
-              </div>
             </div>
 
             <div className="lg:border-l lg:border-bourbon-cream/10 lg:pl-12">
@@ -350,16 +329,16 @@ export default function VisitIndexPage() {
                 Before You Come
               </p>
               <p className="text-bourbon-cream/70 text-sm sm:text-base leading-relaxed mb-6">
-                Everything on site runs by advance booking rather than walk-up —
-                rickhouse walks are capped at small numbers and a private barrel
-                pick takes most of a day.
+                Allocated releases come and go fast. If you are driving in for
+                a particular bottle, call or email first and we will tell you
+                whether it is on the shelf. We do not run distillery tours.
               </p>
               <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4">
                 <Link
-                  href="/tours"
+                  href="/contact"
                   className="flex items-center justify-center gap-3 bg-bourbon-gold px-6 sm:px-8 py-4 text-sm font-semibold uppercase tracking-wider text-bourbon-deep transition-colors duration-300 hover:bg-bourbon-amber focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-bourbon-gold"
                 >
-                  Book a tour
+                  Contact us
                 </Link>
                 <Link
                   href="/collection"
@@ -369,7 +348,7 @@ export default function VisitIndexPage() {
                 </Link>
               </div>
               <p className="text-bourbon-cream/50 text-xs sm:text-sm leading-relaxed mt-6">
-                Not travelling this year? We ship, and the{" "}
+                Too far to drive? We ship, and the{" "}
                 <Link
                   href="/shop"
                   className="text-bourbon-gold underline decoration-bourbon-gold/40 underline-offset-4 hover:decoration-bourbon-gold transition-colors"

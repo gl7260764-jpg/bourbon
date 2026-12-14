@@ -29,7 +29,6 @@ type StaticEntry = {
 const STATIC_PAGES: StaticEntry[] = [
   { path: "/", changeFrequency: "weekly", priority: 1.0 },
   { path: "/collection", changeFrequency: "weekly", priority: 0.8 },
-  { path: "/tours", changeFrequency: "monthly", priority: 0.8 },
   { path: "/about", changeFrequency: "monthly", priority: 0.7 },
   { path: "/faq", changeFrequency: "monthly", priority: 0.7 },
   { path: "/shipping", changeFrequency: "monthly", priority: 0.6 },

@@ -1,4 +1,4 @@
-import { DISTILLERY, POSTAL_LINE } from "@/lib/locations";
+import { BUSINESS, POSTAL_LINE } from "@/lib/locations";
 
 /**
  * An email the operator writes to one person from the live-chat inbox.
@@ -141,7 +141,7 @@ export function buildChatEmail(input: {
         <p style="font-size:12px;line-height:1.6;color:#A8A29E;margin:0;padding-top:16px;border-top:1px solid #E7E5E4">
           You are receiving this because you chatted with us on our website.
           Reply to this email and a person will read it.<br>
-          ${esc(POSTAL_LINE)} &middot; ${esc(DISTILLERY.email)}
+          ${esc(POSTAL_LINE)} &middot; ${esc(BUSINESS.email)}
         </p>
       </div>`;
 
@@ -156,7 +156,7 @@ export function buildChatEmail(input: {
     "You are receiving this because you chatted with us on our website.",
     "Reply to this email and a person will read it.",
     POSTAL_LINE,
-    DISTILLERY.email,
+    BUSINESS.email,
   ].join("\n");
 
   return { subject, html, text };

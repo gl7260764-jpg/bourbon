@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { PREVIEW_UNSUBSCRIBE_TOKEN } from "@/lib/campaign-constants";
-import { DISTILLERY } from "@/lib/locations";
+import { BUSINESS } from "@/lib/locations";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +57,7 @@ export default async function UnsubscribePage({
     message = (
       <>
         It may have been mistyped. Reply to any of our emails, or write to{" "}
-        <a className="underline" href={`mailto:${DISTILLERY.email}`}>{DISTILLERY.email}</a>, and we&apos;ll
+        <a className="underline" href={`mailto:${BUSINESS.email}`}>{BUSINESS.email}</a>, and we&apos;ll
         remove you by hand.
       </>
     );

@@ -1,6 +1,6 @@
 import type { Invoice, Order, OrderItem, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { DISTILLERY, SHOP } from "@/lib/locations";
+import { BUSINESS, SHOP } from "@/lib/locations";
 import {
   orderAddOnLines,
   orderDiscountLines,
@@ -20,7 +20,7 @@ import {
  * editing in place.
  */
 
-/** Seller identity, from DISTILLERY and SHOP in locations.ts, which schema.org reads too. */
+/** Seller identity, from BUSINESS and SHOP in locations.ts, which schema.org reads too. */
 export interface InvoiceParty {
   name: string;
   lines: string[];
@@ -140,19 +140,16 @@ export function formatIssueDate(iso: string): string {
    Lexington, and post reaches us there. An invoice already issued keeps the
    address it was issued with — this is frozen into each one. */
 const SELLER: InvoiceParty = {
-  name: DISTILLERY.name,
+  name: BUSINESS.name,
   lines: [
     SHOP.streetAddress,
     `${SHOP.addressLocality}, ${SHOP.addressRegion} ${SHOP.postalCode}`,
     "United States",
   ],
-  /* The seller's own number, now that there is a real one to print. It was
-     left off while DISTILLERY.telephone was a 555-01xx placeholder, on the
-     grounds that a fake number on an invoice is worse than none — the same
-     reason the customer's number went on: a courier with a delivery problem
-     needs somebody to ring. */
-  phone: formatUsPhone(DISTILLERY.telephone),
-  email: DISTILLERY.email,
+  /* The seller's own number: a courier with a delivery problem needs
+     somebody to ring, the same reason the customer's number is printed. */
+  phone: formatUsPhone(BUSINESS.telephone),
+  email: BUSINESS.email,
 };
 
 /**

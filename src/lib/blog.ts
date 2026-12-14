@@ -357,7 +357,7 @@ export const BLOG_POSTS: BlogPost[] = [
     subtitle:
       "From the original 1862 Mint Julep to a modern Paper Plane — five tested bourbon cocktails for warm Kentucky evenings.",
     excerpt:
-      "Five bourbon cocktails we actually serve at the distillery in July — the classic Mint Julep, the Smash, a perfect Whiskey Sour, the modern Paper Plane, and a Bourbon Lemonade that ends every garden tour.",
+      "Five bourbon cocktails we actually make every July — the classic Mint Julep, the Smash, a perfect Whiskey Sour, the modern Paper Plane, and a Bourbon Lemonade that ends every garden tour.",
     category: "Recipes",
     author: "Wyatt Brennan",
     authorTitle: "Head Bartender, The Cellar at Bourbon & Oak",
@@ -491,7 +491,7 @@ export const BLOG_POSTS: BlogPost[] = [
         ],
         garnish: "Lemon wheel and a fresh herb sprig",
         notes:
-          "Use real, fresh-squeezed lemonade. Bottled mixers will dull a good bourbon. We end every garden tour with this in July — it's the most-asked-after recipe at the distillery shop.",
+          "Use real, fresh-squeezed lemonade. Bottled mixers will dull a good bourbon. It's the most-asked-after recipe at our shop in July.",
       },
       {
         type: "heading",
@@ -759,7 +759,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "paragraph",
-        text: "If you're ever passing through Bardstown, we are happy to show you the new warehouse on our regular distillery tour — the tour now ends in Rickhouse No. 7 with a tasting of three side-by-side bourbons aged in our different warehouse types. Booking opens 30 days ahead at the distillery shop. We'll keep you posted as the first barrels from No. 7 work their way toward release.",
+        text: "We'll keep you posted as the first barrels from No. 7 work their way toward release. Until then, the bottles already out of the warehouse are on the shelf at our shop in Lexington and in the [[link:/shop|online shop]].",
       },
     ],
     seo: {
@@ -1809,7 +1809,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "paragraph",
-        text: "If you would like to do this with someone talking you through it, our [[link:/tours|distillery tour and tasting]] runs a guided flight in the rickhouse. To understand what you are comparing before you pour, start with [[link:/blog/wheated-vs-high-rye-bourbon|the mash bill guide]], and [[link:/blog/best-bourbon-bottles-ranked|the ranked buying guide]] covers what to stock once you know your preference. The full range is in the [[link:/shop|shop]].",
+        text: "If you would like someone to talk you through it, ask at [[link:/visit/lexington|our shop in Lexington]]. To understand what you are comparing before you pour, start with [[link:/blog/wheated-vs-high-rye-bourbon|the mash bill guide]], and [[link:/blog/best-bourbon-bottles-ranked|the ranked buying guide]] covers what to stock once you know your preference. The full range is in the [[link:/shop|shop]].",
       },
     ],
     seo: {
@@ -2230,7 +2230,7 @@ export const BLOG_POSTS: BlogPost[] = [
       { type: "heading", level: 2, text: "Seeing It For Yourself" },
       {
         type: "paragraph",
-        text: "Reading about temperature cycling is one thing; standing on the fifth floor of a rickhouse in August, where the air is thick with evaporating whiskey and the barrels are audibly working, explains it in about four seconds. Our [[link:/tours|distillery tour]] walks the mash floor, the still house and Rickhouse No. 7, and finishes with a tasting of the same spirit at different ages.",
+        text: "Reading about temperature cycling is one thing; standing on the fifth floor of a rickhouse in August, where the air is thick with evaporating whiskey and the barrels are audibly working, explains it in about four seconds. The next best thing is a side-by-side: the same spirit at two different ages, poured next to each other.",
       },
       {
         type: "paragraph",
@@ -2927,7 +2927,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "paragraph",
-        text: "Three distilleries across two days sounds modest. It is also the version people describe accurately afterwards. If you want to build us into that plan, tour options and booking are on the [[link:/tours|tours page]], and the [[link:/visit/bardstown|Bardstown page]] covers directions and parking.",
+        text: "Three distilleries across two days sounds modest. It is also the version people describe accurately afterwards. If you are passing through Lexington, our [[link:/visit/lexington|shop on Harrodsburg Road]] is an easy stop for the bottles you tasted along the way.",
       },
     ],
     seo: {
@@ -3425,7 +3425,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "paragraph",
-        text: "The rest of the summer menu, including the julep and smash specs we run alongside this one, is in [[link:/blog/summer-bourbon-cocktail-recipes|the summer bourbon cocktails collection]]. Everything named above that is not on allocation is in the [[link:/shop|shop]], the harder-to-find releases sit in the [[link:/collection|allocated collection]], and if you want to taste the house build before you buy the bottle, it is poured on every [[link:/tours|distillery tour]].",
+        text: "The rest of the summer menu, including the julep and smash specs we run alongside this one, is in [[link:/blog/summer-bourbon-cocktail-recipes|the summer bourbon cocktails collection]]. Everything named above that is not on allocation is in the [[link:/shop|shop]], the harder-to-find releases sit in the [[link:/collection|allocated collection]].",
       },
     ],
     seo: {
@@ -3957,7 +3957,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "paragraph",
-        text: "For the person who already owns the bottles, the better gift is a day out. A [[link:/tours|distillery tour and tasting]] gives somebody the rickhouse, the fermenters and a flight they would not have poured for themselves, and it does not compete with anything already on their shelf. Our own visitor programme runs out of [[link:/visit/bardstown|Bardstown]] and [[link:/visit/louisville|Louisville]], both of which make an easy day trip.",
+        text: "For the person who already owns the bottles, the better gift is a day out. A distillery tour and tasting on the Kentucky Bourbon Trail gives somebody the rickhouse, the fermenters and a flight they would not have poured for themselves, and it does not compete with anything already on their shelf. If the trip brings them through Lexington, [[link:/visit/lexington|our shop]] is on Harrodsburg Road.",
       },
       {
         type: "heading",
@@ -4590,7 +4590,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "paragraph",
-        text: "The quality of a store pick is the quality of the palate that picked it, which is why the same expression can be outstanding from one shop and ordinary from another. It is also the closest most people get to the barrel-selection process itself — we run it on our own [[link:/tours|distillery tour]], where the private barrel pick takes most of a day.",
+        text: "The quality of a store pick is the quality of the palate that picked it, which is why the same expression can be outstanding from one shop and ordinary from another. It is also the closest most people get to the barrel-selection process itself.",
       },
       { type: "heading", level: 2, text: "Reading the Shelf Properly" },
       {
@@ -5354,7 +5354,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: "paragraph",
-        text: "Rickhouse No. 7 holds 20,000 barrels, and every one of them is quietly getting smaller as you read this. You can walk through it on [[link:/tours|the distillery tour]], and the bottles that made it out are in the [[link:/shop|shop]].",
+        text: "Rickhouse No. 7 holds 20,000 barrels, and every one of them is quietly getting smaller as you read this. The bottles that made it out are in the [[link:/shop|shop]].",
       },
     ],
     seo: {

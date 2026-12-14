@@ -18,7 +18,7 @@ import { ageLabel } from "@/lib/product-format";
 function renderInline(text: string): React.ReactNode[] {
   // Two marker forms:
   //   [[product:slug|anchor]]  → /products/slug
-  //   [[link:/path|anchor]]    → any internal route (/shop, /tours, /blog/…)
+  //   [[link:/path|anchor]]    → any internal route (/shop, /visit, /blog/…)
   // The second exists so posts can pass equity to commercial and category
   // pages, and cross-link each other into a topic cluster, not only to PDPs.
   const re = /\[\[(product|link):([^|\]]+)\|([^\]]+)\]\]/g;

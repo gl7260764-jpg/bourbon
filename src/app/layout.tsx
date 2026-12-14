@@ -3,7 +3,7 @@ import { Playfair_Display, Inter } from "next/font/google";
 import SiteChrome from "@/components/SiteChrome";
 import InstallPrompt from "@/components/InstallPrompt";
 import AppInstallReporter from "@/components/AppInstallReporter";
-import { DISTILLERY, SHOP } from "@/lib/locations";
+import { BUSINESS, SHOP } from "@/lib/locations";
 import { SOCIAL_PROFILES } from "@/lib/social";
 import "./globals.css";
 
@@ -96,26 +96,24 @@ const organizationJsonLd = {
   url: SITE_URL,
   logo: `${SITE_URL}/icons/icon-512.png`,
   description:
-    "Family-owned Kentucky bourbon distillery in Bardstown — single-barrel, small-batch and allocated Kentucky bourbon since 1876.",
+    "Family-owned Kentucky bourbon since 1876: single-barrel, small-batch and allocated bottles from our shop in Lexington, Kentucky.",
   foundingDate: "1876",
-  /* Read from DISTILLERY and SHOP rather than retyped. locations.ts calls
-     itself the source of truth for NAP "across every location page and the
-     Organization schema in layout.tsx — these must never disagree", and a
-     second hardcoded copy here is precisely how they come to disagree. Two
-     sites, two addresses: Google's Organization markup takes a list. */
-  address: [DISTILLERY, SHOP].map((site) => ({
+  /* Read from BUSINESS and SHOP rather than retyped: locations.ts is the
+     source of truth for NAP, and a second hardcoded copy here is precisely
+     how the two come to disagree. One site, one address. */
+  address: {
     "@type": "PostalAddress",
-    streetAddress: site.streetAddress,
-    addressLocality: site.addressLocality,
-    addressRegion: site.addressRegion,
-    postalCode: site.postalCode,
-    addressCountry: site.addressCountry,
-  })),
+    streetAddress: SHOP.streetAddress,
+    addressLocality: SHOP.addressLocality,
+    addressRegion: SHOP.addressRegion,
+    postalCode: SHOP.postalCode,
+    addressCountry: SHOP.addressCountry,
+  },
   contactPoint: {
     "@type": "ContactPoint",
-    telephone: DISTILLERY.telephone,
+    telephone: BUSINESS.telephone,
     contactType: "customer service",
-    email: DISTILLERY.email,
+    email: BUSINESS.email,
   },
   sameAs: SOCIAL_PROFILES.map((profile) => profile.url),
 };

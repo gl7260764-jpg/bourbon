@@ -6,7 +6,7 @@ import { getOrSetVisitorId, VISITOR_COOKIE } from "@/lib/visitor";
 // stored in the DB — it's rendered client-side — so changing it here only
 // affects new sessions and never pings the admin.
 export const CHAT_GREETING =
-  "Hi there! 👋 Welcome to Bourbon & Oak. Have a question about a bottle, an order, or a tour? Send us a message and a real person will reply.";
+  "Hi there! 👋 Welcome to Bourbon & Oak. Have a question about a bottle, an order, or a visit to the shop? Send us a message and a real person will reply.";
 
 // Cap on a single message so nobody can paste a novel into the DB / a push body.
 export const MAX_CHAT_MESSAGE_LEN = 2000;

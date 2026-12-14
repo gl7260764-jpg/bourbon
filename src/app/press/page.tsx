@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 
 const facts = [
   { label: "Founded", value: "1876" },
-  { label: "Location", value: "Bardstown, Kentucky" },
+  { label: "Location", value: "Lexington, Kentucky" },
   { label: "Family generation", value: "6th (Hayes family)" },
   { label: "Master Distiller", value: "Eleanor Hayes" },
   { label: "Rickhouses on-site", value: "7 active warehouses" },
@@ -85,16 +85,6 @@ export default function PressPage() {
             </div>
             <div>
               <p className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-1">
-                Distillery
-              </p>
-              <p className="text-bourbon-deep">
-                1876 Oak Barrel Lane
-                <br />
-                Bardstown, KY 40004
-              </p>
-            </div>
-            <div>
-              <p className="text-bourbon-stone text-[10px] tracking-widest uppercase mb-1">
                 Shop &amp; mailing address
               </p>
               <p className="text-bourbon-deep">
@@ -142,8 +132,7 @@ export default function PressPage() {
             <li>
               <strong className="text-bourbon-deep">Marcus Hayes</strong> —
               CEO &amp; sixth-generation owner. Topics: family-business
-              succession, the bourbon boom, supply allocation, Bardstown
-              tourism.
+              succession, the bourbon boom, supply allocation.
             </li>
             <li>
               <strong className="text-bourbon-deep">James Whitfield</strong> —
@@ -179,13 +168,13 @@ export default function PressPage() {
             >
               From the Distillery
             </Link>{" "}
-            archive. For a guided distillery visit — including a private
-            tasting led by the master distiller — see{" "}
+            archive. To visit, our shop is in Lexington; directions are on
+            the{" "}
             <Link
-              href="/tours"
+              href="/visit"
               className="text-bourbon-gold underline decoration-bourbon-gold/30 underline-offset-4 hover:decoration-bourbon-gold transition-colors"
             >
-              tours
+              visit page
             </Link>
             .
           </p>

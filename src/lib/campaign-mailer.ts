@@ -1,5 +1,5 @@
 import nodemailer, { type Transporter } from "nodemailer";
-import { DISTILLERY } from "@/lib/locations";
+import { BUSINESS } from "@/lib/locations";
 
 /**
  * Campaign mail goes out through Brevo's SMTP relay, never the Hostinger
@@ -144,7 +144,7 @@ export async function withCampaignMailer<T>(
     return { ok: false, error: describeSmtpError(err) };
   }
 
-  const replyTo = process.env.CAMPAIGN_REPLY_TO ?? DISTILLERY.email;
+  const replyTo = process.env.CAMPAIGN_REPLY_TO ?? BUSINESS.email;
 
   const send = async (mail: CampaignEmail): Promise<CampaignSendResult> => {
     try {

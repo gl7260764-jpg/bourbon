@@ -2,58 +2,33 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Careers at a Kentucky Bourbon Distillery | Bourbon & Oak",
+  title: "Careers at Bourbon & Oak | Lexington, Kentucky",
   description:
-    "Distillery, rickhouse and bourbon-bar jobs in Bardstown, Kentucky. Open roles, internships, and apprenticeships at a family-owned Kentucky bourbon distillery.",
+    "Jobs at Bourbon & Oak's bourbon shop in Lexington, Kentucky: open roles and how to introduce yourself to a family-owned Kentucky bourbon business.",
   alternates: { canonical: "/careers" },
   openGraph: {
-    title: "Careers at a Kentucky Bourbon Distillery",
-    description:
-      "Distillery, rickhouse and bourbon-bar jobs in Bardstown, Kentucky.",
+    title: "Careers at Bourbon & Oak",
+    description: "Jobs at our bourbon shop in Lexington, Kentucky.",
     type: "website",
     url: "/careers",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Careers at a Kentucky Bourbon Distillery",
-    description:
-      "Distillery, rickhouse and bourbon-bar jobs in Bardstown, Kentucky.",
+    title: "Careers at Bourbon & Oak",
+    description: "Jobs at our bourbon shop in Lexington, Kentucky.",
   },
   keywords: [
-    "bourbon distillery jobs Kentucky",
-    "Bardstown distillery jobs",
-    "rickhouse jobs Kentucky",
+    "bourbon jobs Kentucky",
+    "bourbon shop jobs Lexington",
     "Kentucky bourbon careers",
-    "distillery apprenticeship Kentucky",
-    "bourbon bar jobs Bardstown",
+    "Lexington KY jobs bourbon",
   ],
 };
 
 const openings = [
   {
-    role: "Cellar Associate (Rickhouse)",
-    location: "Bardstown, KY · On-site",
-    type: "Full-time",
-    summary:
-      "Hands-on warehouse work: receiving fresh barrels, racking and dunnage, sampling for the master distiller, end-of-aging dump-and-bottle. Physical role. Bourbon experience helpful, training provided.",
-  },
-  {
-    role: "Tour Guide &amp; Tasting Host",
-    location: "Bardstown, KY · On-site",
-    type: "Full-time / Part-time",
-    summary:
-      "Lead guided distillery tours along the Kentucky Bourbon Trail. Deep bourbon knowledge will be trained; we look for great hosts. Weekend availability required.",
-  },
-  {
-    role: "Assistant Distiller",
-    location: "Bardstown, KY · On-site",
-    type: "Full-time",
-    summary:
-      "Support the master distiller through fermentation, distillation, barrel entry and barrel pulls. Background in food science, brewing, or chemistry preferred. Two-year apprenticeship track to journeyman distiller.",
-  },
-  {
     role: "Ecommerce &amp; Allocation Coordinator",
-    location: "Bardstown, KY · Hybrid",
+    location: "Lexington, KY · Hybrid",
     type: "Full-time",
     summary:
       "Manage allocated-bottle releases, coordinate with our shipping carrier on multi-state compliance, work with the cellar concierge on customer questions. Logistics and ecommerce experience required.",
@@ -68,14 +43,15 @@ export default function CareersPage() {
           Careers
         </p>
         <h1 className="font-[family-name:var(--font-playfair)] text-4xl sm:text-5xl md:text-6xl font-bold text-bourbon-deep leading-tight mb-3">
-          Work at a Kentucky bourbon distillery
+          Work at Bourbon &amp; Oak
         </h1>
         <div className="w-20 h-0.5 bg-bourbon-gold mb-5" />
         <p className="text-bourbon-stone max-w-2xl text-base sm:text-lg leading-relaxed">
-          Bourbon &amp; Oak hires distillers, rickhouse staff, tour guides and
-          ecommerce operators in Bardstown, Kentucky — the bourbon capital of
-          the world. We&apos;re a sixth-generation family business that pays
-          well, trains thoroughly, and treats craft like the long game it is.
+          Bourbon &amp; Oak works out of one place: our shop in Lexington,
+          Kentucky, where the bottles are sold and every online order is
+          packed and shipped. We&apos;re a sixth-generation family business
+          that pays well, trains thoroughly, and treats bourbon like the long
+          game it is.
         </p>
       </header>
 
@@ -117,15 +93,13 @@ export default function CareersPage() {
             >
               support@bourbonoaklover.com
             </a>
-            . If you&apos;ve worked in another distillery before, tell us what
-            you made and where. If you haven&apos;t, tell us why bourbon. All
-            roles are based in Bardstown — relocation help available for the
-            distiller track.
+            . Tell us what you have done before, and why bourbon. All roles
+            are based at the shop in Lexington.
           </p>
           <p className="text-bourbon-stone text-base sm:text-lg leading-relaxed">
             Don&apos;t see your role here? We always read introductions.
             Bourbon &amp; Oak is an equal-opportunity employer; you must be
-            21+ to work in any production or tasting role.
+            21+ to work in any role that handles alcohol.
           </p>
         </div>
 

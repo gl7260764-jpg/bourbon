@@ -5,14 +5,14 @@ import ContactForm from "./ContactForm";
 import OpenStatus from "./OpenStatus";
 
 export const metadata: Metadata = {
-  title: "Contact Bourbon & Oak — Kentucky Bourbon Distillery",
+  title: "Contact Bourbon & Oak | Bourbon Shop in Lexington, KY",
   description:
-    "Contact the Bourbon & Oak distillery in Bardstown, KY — questions about a release, allocated bottles, shipping, or distillery tours. One business day reply.",
+    "Contact Bourbon & Oak at 1999 Harrodsburg Rd, Lexington, KY: questions about a release, allocated bottles, an order or shipping. One business day reply.",
   alternates: { canonical: "/contact" },
   openGraph: {
-    title: "Contact Bourbon & Oak — Kentucky Bourbon Distillery",
+    title: "Contact Bourbon & Oak",
     description:
-      "Questions about a release, allocated bottles, shipping, or distillery tours. One business day reply.",
+      "Questions about a release, allocated bottles, an order or shipping. One business day reply.",
     url: "/contact",
     type: "website",
   },

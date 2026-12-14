@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { DISTILLERY, LOCATIONS, getLocationBySlug } from "@/lib/locations";
+import { BUSINESS, LOCATIONS, SHOP, getLocationBySlug } from "@/lib/locations";
 
 interface PageProps {
   params: Promise<{ city: string }>;
@@ -45,38 +45,33 @@ export default async function VisitPage({ params }: PageProps) {
 
   const address = {
     "@type": "PostalAddress",
-    streetAddress: DISTILLERY.streetAddress,
-    addressLocality: DISTILLERY.addressLocality,
-    addressRegion: DISTILLERY.addressRegion,
-    postalCode: DISTILLERY.postalCode,
-    addressCountry: DISTILLERY.addressCountry,
+    streetAddress: SHOP.streetAddress,
+    addressLocality: SHOP.addressLocality,
+    addressRegion: SHOP.addressRegion,
+    postalCode: SHOP.postalCode,
+    addressCountry: SHOP.addressCountry,
   };
+  const primary = LOCATIONS.find((l) => l.isPrimarySite);
 
-  /* Only the page for the city we actually operate in claims to be a local
-     business there. The catchment page describes the same single distillery
-     and points at it, rather than asserting a branch that does not exist —
-     a fake LocalBusiness node is what triggers local spam penalties.
-     No openingHours: none are published, and guessing them would surface
-     wrong times directly in Google's local panel. */
+  /* Only the page for the city the shop is in claims to be a local business
+     there. A catchment page describes the same single shop and points at it,
+     rather than asserting a branch that does not exist: a fake LocalBusiness
+     node is what triggers local spam penalties. No geo and no openingHours:
+     neither is on record, and a guess would surface directly in Google's
+     local panel. */
   const businessJsonLd = loc.isPrimarySite
     ? {
         "@context": "https://schema.org",
-        "@type": "Distillery",
+        "@type": "LiquorStore",
         "@id": `https://bourbonoaklover.com/visit/${loc.slug}#business`,
-        name: DISTILLERY.name,
+        name: BUSINESS.name,
         description: loc.metaDescription,
         url: `https://bourbonoaklover.com/visit/${loc.slug}`,
-        telephone: DISTILLERY.telephone,
-        email: DISTILLERY.email,
+        telephone: BUSINESS.telephone,
+        email: BUSINESS.email,
         image: `https://bourbonoaklover.com${loc.heroImage}`,
         address,
-        geo: {
-          "@type": "GeoCoordinates",
-          latitude: DISTILLERY.latitude,
-          longitude: DISTILLERY.longitude,
-        },
-        foundingDate: "1876",
-        areaServed: { "@type": "State", name: "Kentucky" },
+        areaServed: { "@type": "Country", name: "United States" },
       }
     : {
         "@context": "https://schema.org",
@@ -85,11 +80,11 @@ export default async function VisitPage({ params }: PageProps) {
         description: loc.metaDescription,
         url: `https://bourbonoaklover.com/visit/${loc.slug}`,
         about: {
-          "@type": "Distillery",
-          name: DISTILLERY.name,
+          "@type": "LiquorStore",
+          name: BUSINESS.name,
           address,
-          telephone: DISTILLERY.telephone,
-          url: "https://bourbonoaklover.com/visit/bardstown",
+          telephone: BUSINESS.telephone,
+          url: `https://bourbonoaklover.com/visit/${primary?.slug ?? "lexington"}`,
         },
       };
 
@@ -194,10 +189,10 @@ export default async function VisitPage({ params }: PageProps) {
 
         <div className="mt-10 sm:mt-12 flex flex-col sm:flex-row gap-3 sm:gap-4">
           <Link
-            href="/tours"
+            href="/visit/lexington"
             className="flex items-center justify-center gap-3 bg-bourbon-gold px-8 py-4 text-sm font-semibold uppercase tracking-wider text-bourbon-deep transition-colors duration-300 hover:bg-bourbon-amber focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-bourbon-gold"
           >
-            Book a tour
+            Visit the shop
           </Link>
           <Link
             href="/shop"

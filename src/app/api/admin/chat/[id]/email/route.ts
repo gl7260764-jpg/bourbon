@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/mailer";
-import { DISTILLERY } from "@/lib/locations";
+import { BUSINESS } from "@/lib/locations";
 import { issueLoginLink } from "@/lib/login-link";
 import { signInLinkUrl } from "@/lib/emails/signInLinkEmail";
 import {
@@ -113,7 +113,7 @@ export async function POST(
     subject: mail.subject,
     html: mail.html,
     text: mail.text,
-    replyTo: DISTILLERY.email,
+    replyTo: BUSINESS.email,
   });
   if (!sent) {
     return NextResponse.json(

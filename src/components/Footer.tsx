@@ -16,7 +16,6 @@ const footerLinks = {
   ],
   Company: [
     { name: "Our Story", href: "/about" },
-    { name: "Distillery Tours", href: "/tours" },
     // The /visit pages are local-search landing pages. The index lives in the
     // footer so every page — the homepage included — links into the section;
     // otherwise those pages are orphans reachable only from the sitemap and a

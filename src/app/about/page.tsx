@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { SHOP } from "@/lib/locations";
 
 export const metadata: Metadata = {
   title: "Our Story — Six Generations of Kentucky Bourbon | Bourbon & Oak",
@@ -44,11 +45,11 @@ export default function AboutPage() {
       foundingDate: "1876",
       address: {
         "@type": "PostalAddress",
-        streetAddress: "1876 Oak Barrel Lane",
-        addressLocality: "Bardstown",
-        addressRegion: "KY",
-        postalCode: "40004",
-        addressCountry: "US",
+        streetAddress: SHOP.streetAddress,
+        addressLocality: SHOP.addressLocality,
+        addressRegion: SHOP.addressRegion,
+        postalCode: SHOP.postalCode,
+        addressCountry: SHOP.addressCountry,
       },
     },
   };
@@ -175,29 +176,22 @@ export default function AboutPage() {
 
         <section>
           <h2 className="font-[family-name:var(--font-playfair)] text-2xl sm:text-3xl font-bold text-bourbon-deep mb-4">
-            Visit the distillery
+            Visit the shop
           </h2>
           <p className="text-bourbon-stone text-base sm:text-lg leading-relaxed">
-            We&apos;re a stop on the{" "}
-            <a
-              href="https://kybourbontrail.com/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-bourbon-gold underline decoration-bourbon-gold/30 underline-offset-4 hover:decoration-bourbon-gold transition-colors"
-            >
-              Kentucky Bourbon Trail
-            </a>{" "}
-            and run guided tastings, warehouse walks and private barrel-pick
-            experiences year-round. Book a tour or read about what each
-            experience covers on the{" "}
+            Come and see us at our shop, at {SHOP.streetAddress},{" "}
+            {SHOP.addressLocality}, {SHOP.addressRegion} {SHOP.postalCode}.
+            It is our one address: the bottles are on the shelf there, and
+            every online order is packed and shipped from the same room.
+            Directions from Louisville, Cincinnati, Nashville and further
+            afield are on the{" "}
             <Link
-              href="/tours"
+              href="/visit"
               className="text-bourbon-gold underline decoration-bourbon-gold/30 underline-offset-4 hover:decoration-bourbon-gold transition-colors"
             >
-              tours page
+              visit page
             </Link>
-            . Bardstown is a thirty-five minute drive south of Louisville and
-            ninety minutes west of Lexington.
+            .
           </p>
         </section>
 

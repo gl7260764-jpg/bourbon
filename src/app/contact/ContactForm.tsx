@@ -178,7 +178,7 @@ export default function ContactForm() {
           id="subject"
           name="subject"
           type="text"
-          placeholder="Allocated bottle, shipping, a tour…"
+          placeholder="Allocated bottle, shipping, a visit to the shop…"
           className={fieldClass()}
         />
       </div>

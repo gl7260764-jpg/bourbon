@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
   // create an infinite redirect loop.
   async redirects() {
     return [
+      // There are no distillery tours: the shop in Lexington is the one place
+      // to visit. Permanent, so search engines move /tours's standing across.
+      { source: "/tours", destination: "/visit", permanent: true },
       {
         source: "/:path*",
         has: [{ type: "host", value: "www.bourbonoaklover.com" }],
