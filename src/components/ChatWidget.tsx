@@ -483,6 +483,21 @@ export default function ChatWidget() {
     };
   }, [applyAccount, checkInbox]);
 
+  // Full screen on a phone, so the page behind must not scroll under it.
+  useEffect(() => {
+    if (!open) return;
+    const phone = window.matchMedia("(max-width: 639px)");
+    const apply = () => {
+      document.body.style.overflow = phone.matches ? "hidden" : "";
+    };
+    apply();
+    phone.addEventListener("change", apply);
+    return () => {
+      phone.removeEventListener("change", apply);
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+
   // Keep the latest message in view (also while the greeting types itself out).
   useEffect(() => {
     if (open && scrollRef.current) {
@@ -492,7 +507,10 @@ export default function ChatWidget() {
 
   // Auto-open once after the visitor has spent ~5s on the site — unless they've
   // already opened it themselves. Guarded per session so it doesn't re-pop.
+  // Never on a phone: there the panel is the whole screen, and taking over
+  // the page someone came to read is an interstitial, not an invitation.
   useEffect(() => {
+    if (window.matchMedia("(max-width: 639px)").matches) return;
     try {
       if (sessionStorage.getItem("bol_chat_autoopened")) return;
     } catch {
@@ -962,15 +980,17 @@ export default function ChatWidget() {
       {/* Chat panel */}
       {open && (
         <div
-          /* Opens on the side the bubble was left on, so the panel does not
-             fly across the screen from the control that summoned it. Sits
-             above the cart bar, and gives up that much height for it. */
-          className={`fixed bottom-[calc(1.25rem+var(--cart-bar-h,0px))] z-[90] flex h-[min(34rem,calc(100vh-2.5rem-var(--cart-bar-h,0px)))] w-[min(24rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-xl border border-bourbon-gold/30 bg-bourbon-dark shadow-2xl shadow-black/40 ${
-            side === "left" ? "left-5" : "right-5"
+          /* On a phone the panel is the whole screen, as in a messaging app:
+             header pinned, messages scrolling, composer pinned at the bottom.
+             From sm up it is a card that opens on the side the bubble was
+             left on, so it does not fly across the screen from the control
+             that summoned it, and sits above the cart bar. */
+          className={`fixed z-[90] flex flex-col overflow-hidden bg-bourbon-dark max-sm:inset-0 sm:bottom-[calc(1.25rem+var(--cart-bar-h,0px))] sm:h-[min(34rem,calc(100vh-2.5rem-var(--cart-bar-h,0px)))] sm:w-[min(24rem,calc(100vw-2.5rem))] sm:rounded-xl sm:border sm:border-bourbon-gold/30 sm:shadow-2xl sm:shadow-black/40 ${
+            side === "left" ? "sm:left-5" : "sm:right-5"
           }`}
         >
           {/* Header */}
-          <div className="flex items-center justify-between bg-bourbon-deep px-4 py-3">
+          <div className="flex shrink-0 items-center justify-between bg-bourbon-deep px-4 py-3 max-sm:pt-[max(0.75rem,env(safe-area-inset-top))]">
             <div>
               <p className="font-[family-name:var(--font-playfair)] text-base font-bold text-bourbon-cream">
                 Bourbon & Oak
@@ -1045,7 +1065,7 @@ export default function ChatWidget() {
           {/* Messages */}
           <div
             ref={scrollRef}
-            className="flex-1 space-y-3 overflow-y-auto px-4 py-4"
+            className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4"
           >
             {/* An empty thread opens on an invitation rather than a fake
                 message from us. The old typed greeting looked like a reply
@@ -1090,7 +1110,7 @@ export default function ChatWidget() {
           </div>
 
           {/* Composer */}
-          <div className="border-t border-bourbon-gold/15 bg-bourbon-dark p-3">
+          <div className="shrink-0 border-t border-bourbon-gold/15 bg-bourbon-dark p-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* Both fields visible at once until an address is captured: the
                 old version swapped the composer out for the email field, so
                 the message you were mid-way through typing vanished behind a

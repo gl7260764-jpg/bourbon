@@ -104,6 +104,7 @@ export default function OrderChat({
   contextOrderNumber,
   emptyHint,
   showInstallCta = false,
+  mobileFullScreen = false,
 }: {
   endpoint: string;
   me: "VISITOR" | "ADMIN";
@@ -116,6 +117,11 @@ export default function OrderChat({
   emptyHint?: string;
   /** Operator switch from Admin > Settings. Off hides it everywhere. */
   showInstallCta?: boolean;
+  /** Below md, fill the parent instead of sitting in a fixed-height box: the
+      full-screen phone layout, where only the messages scroll and the
+      composer stays pinned above the home indicator. The parent supplies the
+      height. From md up it is the usual bordered box. */
+  mobileFullScreen?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
@@ -519,7 +525,13 @@ export default function OrderChat({
   let lastDay = "";
 
   return (
-    <div className="flex flex-col h-[26rem] sm:h-[30rem] border border-bourbon-deep/10 overflow-hidden">
+    <div
+      className={`flex flex-col overflow-hidden ${
+        mobileFullScreen
+          ? "h-full min-h-0 md:h-[30rem] md:border md:border-bourbon-deep/10"
+          : "h-[26rem] sm:h-[30rem] border border-bourbon-deep/10"
+      }`}
+    >
       {/* Status strip. Only rendered when it has something to say, so a quiet
           thread does not carry an empty bar. */}
       {(peerOnline || peerTyping) && (
@@ -548,7 +560,10 @@ export default function OrderChat({
       )}
 
       {/* ---- Messages ---- */}
-      <div ref={listRef} className="chat-canvas flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
+      <div
+        ref={listRef}
+        className="chat-canvas flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-4 space-y-1.5"
+      >
         {!loaded ? (
           <p className="text-bourbon-stone text-sm text-center py-8">Loading…</p>
         ) : messages.length === 0 ? (
@@ -673,13 +688,17 @@ export default function OrderChat({
       </div>
 
       {error && (
-        <p className="text-red-600 text-xs px-3 py-2 bg-red-50 border-t border-red-200" role="alert">
+        <p className="shrink-0 text-red-600 text-xs px-3 py-2 bg-red-50 border-t border-red-200" role="alert">
           {error}
         </p>
       )}
 
       {/* ---- Composer ---- */}
-      <div className="border-t border-bourbon-deep/10 bg-white p-2">
+      <div
+        className={`shrink-0 border-t border-bourbon-deep/10 bg-white p-2 ${
+          mobileFullScreen ? "max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))]" : ""
+        }`}
+      >
         {!recording && replyTo && (
           <ComposerBanner
             mode="reply"

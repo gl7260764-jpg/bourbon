@@ -139,6 +139,22 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
     router.push("/admin/chat", { scroll: false });
   };
 
+  /* Below lg an open thread is the whole screen, so the page behind it must
+     not scroll when a drag lands on the header or the composer. */
+  useEffect(() => {
+    if (!activeId) return;
+    const phone = window.matchMedia("(max-width: 1023px)");
+    const apply = () => {
+      document.body.style.overflow = phone.matches ? "hidden" : "";
+    };
+    apply();
+    phone.addEventListener("change", apply);
+    return () => {
+      phone.removeEventListener("change", apply);
+      document.body.style.overflow = "";
+    };
+  }, [activeId]);
+
   const enableNotifications = async () => {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !vapidPublicKey) {
       setNotifyState("error");
@@ -325,10 +341,15 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
           )}
         </aside>
 
-        {/* Thread — keyed so switching conversations remounts with fresh state. */}
+        {/* Thread — keyed so switching conversations remounts with fresh state.
+            Below lg an open thread leaves the page and fills the screen, the
+            way a messaging app does: identity bar pinned at the top, only the
+            messages scroll, composer pinned at the bottom. */}
         <section
           className={`flex-col overflow-hidden rounded-xl border border-bourbon-deep/10 bg-white ${
-            activeId ? "flex" : "hidden lg:flex"
+            activeId
+              ? "flex max-lg:fixed max-lg:inset-0 max-lg:z-[60] max-lg:rounded-none max-lg:border-0"
+              : "hidden lg:flex"
           }`}
         >
           {activeId ? (
@@ -993,7 +1014,7 @@ function Thread({
     <>
       {/* Identity bar. An email is a mailto so you can reply outside the chat
           without copying it out by hand. */}
-      <div className="flex shrink-0 items-center gap-3 border-b border-bourbon-deep/10 px-4 py-3">
+      <div className="flex shrink-0 items-center gap-3 border-b border-bourbon-deep/10 px-4 py-3 max-lg:pt-[max(0.75rem,env(safe-area-inset-top))]">
         <button
           type="button"
           onClick={onBack}
@@ -1129,7 +1150,7 @@ function Thread({
         )}
       </div>
 
-      <div ref={scrollRef} className="chat-canvas [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex-1 space-y-1.5 overflow-y-auto p-4">
+      <div ref={scrollRef} className="chat-canvas [scrollbar-width:none] [&::-webkit-scrollbar]:hidden flex-1 min-h-0 space-y-1.5 overflow-y-auto overscroll-contain p-4">
         {messages.map((m) => (
           <MessageRow
             key={m.id}
@@ -1208,7 +1229,7 @@ function Thread({
         ))}
       </div>
 
-      <div className="border-t border-bourbon-deep/10 p-3">
+      <div className="shrink-0 border-t border-bourbon-deep/10 p-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {uploadError && (
           <p className="mb-2 text-xs text-red-600" role="alert">
             {uploadError}

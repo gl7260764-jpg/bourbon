@@ -18,6 +18,26 @@ const navLinks = [
   { name: "Contact", href: "/contact" },
 ];
 
+function Logo({ onClick }: { onClick?: () => void }) {
+  return (
+    <Link href="/" onClick={onClick} className="flex items-center gap-2 sm:gap-3 group">
+      <div className="w-8 h-8 sm:w-10 sm:h-10 border-2 border-bourbon-gold flex items-center justify-center shrink-0 group-hover:bg-bourbon-gold/10 transition-colors">
+        <span className="font-[family-name:var(--font-playfair)] text-bourbon-gold text-base sm:text-xl font-bold">
+          B
+        </span>
+      </div>
+      <div>
+        <span className="font-[family-name:var(--font-playfair)] text-bourbon-cream text-[15px] sm:text-lg font-bold tracking-wide whitespace-nowrap">
+          Bourbon & Oak
+        </span>
+        <span className="block text-bourbon-gold text-[8px] sm:text-[10px] tracking-[0.2em] sm:tracking-[0.3em] uppercase">
+          Est. 1876
+        </span>
+      </div>
+    </Link>
+  );
+}
+
 /* Set once the server says this browser isn't signed in. Most shoppers never
    are, and polling for a badge they cannot have was a server call every 20
    seconds from every open page — a large share of the Vercel CPU budget. Kept
@@ -41,6 +61,30 @@ export default function Navbar() {
     if (href.startsWith("/#")) return false;
     return pathname === href || pathname.startsWith(`${href}/`);
   };
+
+  /* The open menu is the whole screen, so the page under it must not scroll
+     with the finger. Escape closes it, and so does widening the window past
+     the breakpoint where the menu does not exist, which would otherwise leave
+     the page locked behind nothing. */
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    const wide = window.matchMedia("(min-width: 768px)");
+    const onWide = () => {
+      if (wide.matches) setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    wide.addEventListener("change", onWide);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+      wide.removeEventListener("change", onWide);
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 50);
@@ -97,7 +141,10 @@ export default function Navbar() {
     return () => window.removeEventListener(UNREAD_EVENT, onUnread);
   }, []);
 
+  const closeMenu = () => setMobileOpen(false);
+
   return (
+    <>
     <header
       className={`animate-fade-down fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
         !isHome || scrolled
@@ -107,22 +154,7 @@ export default function Navbar() {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-20">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 sm:gap-3 group">
-            <div className="w-8 h-8 sm:w-10 sm:h-10 border-2 border-bourbon-gold flex items-center justify-center shrink-0 group-hover:bg-bourbon-gold/10 transition-colors">
-              <span className="font-[family-name:var(--font-playfair)] text-bourbon-gold text-base sm:text-xl font-bold">
-                B
-              </span>
-            </div>
-            <div>
-              <span className="font-[family-name:var(--font-playfair)] text-bourbon-cream text-[15px] sm:text-lg font-bold tracking-wide whitespace-nowrap">
-                Bourbon & Oak
-              </span>
-              <span className="block text-bourbon-gold text-[8px] sm:text-[10px] tracking-[0.2em] sm:tracking-[0.3em] uppercase">
-                Est. 1876
-              </span>
-            </div>
-          </Link>
+          <Logo />
 
           {/* Desktop Nav */}
           <nav className="hidden md:flex items-center gap-8">
@@ -202,6 +234,9 @@ export default function Navbar() {
             </button>
             <button
               onClick={() => setMobileOpen(!mobileOpen)}
+              aria-label={mobileOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-menu"
               className="md:hidden text-bourbon-cream/70 hover:text-bourbon-gold transition-colors cursor-pointer"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -218,67 +253,93 @@ export default function Navbar() {
 
       <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
 
-      {/* Mobile menu — grid-rows trick avoids `height: auto` animation issues */}
-      <div
-        className={`md:hidden grid bg-bourbon-deep/98 backdrop-blur-md border-t overflow-hidden transition-all duration-300 ease-out ${
-          mobileOpen
-            ? "grid-rows-[1fr] opacity-100 border-bourbon-gold/20"
-            : "grid-rows-[0fr] opacity-0 border-transparent"
-        }`}
-      >
-        {/* Padding lives on the inner wrapper, not the grid item. A grid item's
-            own padding still renders when the track collapses to 0fr, so
-            putting it on the <nav> left 32px of dead space under the bar on
-            every mobile page even with the menu shut. */}
-        <nav className="overflow-hidden">
-          <div className="flex flex-col py-4 px-6 gap-4">
-            {navLinks.map((link) => (
-              <Link
-                key={link.name}
-                href={link.href}
-                onClick={() => setMobileOpen(false)}
-                tabIndex={mobileOpen ? undefined : -1}
-                className="text-bourbon-cream/80 hover:text-bourbon-gold text-sm tracking-wider uppercase transition-colors py-2"
-              >
-                {link.name}
-              </Link>
-            ))}
-
-            {/* Account. The icon beside the cart is hidden below sm, and this
-                menu previously listed only the marketing sections, so a phone
-                had no route to /account or to signing in at all. Separated
-                from the section links because it is an account action, not
-                another part of the catalogue. /account redirects to sign-in
-                when there is no session, so one entry serves both states. */}
-            <Link
-              href="/account"
-              onClick={() => setMobileOpen(false)}
-              tabIndex={mobileOpen ? undefined : -1}
-              className="mt-1 pt-4 border-t border-bourbon-cream/10 flex items-center gap-3 text-bourbon-gold hover:text-bourbon-amber text-sm tracking-wider uppercase transition-colors py-2"
-            >
-              <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                />
-              </svg>
-              Sign in / My account
-              {unread > 0 && (
-                <span className="ml-auto min-w-5 h-5 px-1.5 bg-bourbon-gold text-bourbon-deep text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
-                  {unread > 9 ? "9+" : unread}
-                </span>
-              )}
-            </Link>
-          </div>
-        </nav>
-      </div>
-
       {/* Terms strip. Open exactly when the header has a solid background —
           the same condition that drives the header's own styling above, so the
           two can never disagree. */}
       <ShippingTermsBar show={!isHome || scrolled} />
     </header>
+
+    {/* Mobile menu: the whole screen, above everything including the chat
+        launcher. It lives outside <header> on purpose: the header's entry
+        animation leaves a transform on it and it has a backdrop blur, and
+        either one turns `position: fixed` into "fixed to the header", which
+        is what kept the old menu a dropdown the height of its links. The
+        link list scrolls on its own when it is taller than the screen. */}
+    <div
+      id="mobile-menu"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Menu"
+      className={`md:hidden fixed inset-0 z-[95] flex flex-col bg-bourbon-deep transition-[opacity,visibility] duration-300 ${
+        mobileOpen ? "visible opacity-100" : "invisible opacity-0 pointer-events-none"
+      }`}
+    >
+      <div className="shrink-0 pt-[env(safe-area-inset-top)] border-b border-bourbon-gold/20">
+        <div className="flex items-center justify-between h-14 px-4">
+          <Logo onClick={closeMenu} />
+          <button
+            type="button"
+            onClick={closeMenu}
+            aria-label="Close menu"
+            className="-mr-1 p-1 text-bourbon-cream/70 hover:text-bourbon-gold transition-colors cursor-pointer"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-6 pt-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
+        <ul className="flex flex-col">
+          {navLinks.map((link) => {
+            const active = isActive(link.href);
+            return (
+              <li key={link.name} className="border-b border-bourbon-cream/10">
+                <Link
+                  href={link.href}
+                  onClick={closeMenu}
+                  aria-current={active ? "page" : undefined}
+                  className={`flex items-center justify-between py-4 font-[family-name:var(--font-playfair)] text-2xl transition-colors ${
+                    active ? "text-bourbon-gold" : "text-bourbon-cream hover:text-bourbon-gold"
+                  }`}
+                >
+                  {link.name}
+                  <svg className="w-5 h-5 text-bourbon-gold/60" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5l7 7-7 7" />
+                  </svg>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+
+        {/* Account. The icon beside the cart is hidden below sm, so this is a
+            phone's only route to /account or to signing in. /account
+            redirects to sign-in when there is no session, so one entry serves
+            both states. */}
+        <Link
+          href="/account"
+          onClick={closeMenu}
+          className="mt-6 flex items-center gap-3 text-bourbon-gold hover:text-bourbon-amber text-sm tracking-wider uppercase transition-colors py-3"
+        >
+          <svg className="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.5}
+              d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+            />
+          </svg>
+          Sign in / My account
+          {unread > 0 && (
+            <span className="ml-auto min-w-5 h-5 px-1.5 bg-bourbon-gold text-bourbon-deep text-[10px] font-bold rounded-full flex items-center justify-center tabular-nums">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
+        </Link>
+      </nav>
+    </div>
+    </>
   );
 }

@@ -219,6 +219,23 @@ export default function AccountClient({
     return () => setDashboardChatOpen(false);
   }, [tab]);
 
+  /* Below md the messages tab is a full-screen chat, as in a messaging app.
+     The page underneath must not scroll while it is up, or a drag on the
+     header moves the account page behind it. */
+  useEffect(() => {
+    if (tab !== "messages") return;
+    const phone = window.matchMedia("(max-width: 767px)");
+    const apply = () => {
+      document.body.style.overflow = phone.matches ? "hidden" : "";
+    };
+    apply();
+    phone.addEventListener("change", apply);
+    return () => {
+      phone.removeEventListener("change", apply);
+      document.body.style.overflow = "";
+    };
+  }, [tab]);
+
   function openChat(orderNumber?: string) {
     setChatAbout(orderNumber ?? null);
     setTab("messages");
@@ -406,9 +423,44 @@ export default function AccountClient({
           {/* The tab is the chat — there is nothing to expand into, so it is
               simply here. The collapsed "open chat" card this replaced made
               you click twice to reach the only thing on the tab. */}
-          <section ref={chatRef} className="mb-12 scroll-mt-28">
+          {/* On a phone the section leaves the page and fills the screen:
+              pinned header, messages scrolling, composer pinned at the
+              bottom. From md up it is the bordered box in the page. */}
+          <section
+            ref={chatRef}
+            aria-label="Messages"
+            className="mb-12 scroll-mt-28 max-md:fixed max-md:inset-0 max-md:z-[85] max-md:mb-0 max-md:flex max-md:flex-col max-md:bg-white"
+          >
+            <div className="md:hidden shrink-0 bg-bourbon-deep pt-[env(safe-area-inset-top)]">
+              <div className="flex items-center gap-2 h-14 pl-1 pr-4">
+                <button
+                  type="button"
+                  onClick={() => setTab("orders")}
+                  aria-label="Back to your account"
+                  className="flex items-center justify-center w-11 h-11 text-bourbon-cream/80 hover:text-bourbon-gold transition-colors cursor-pointer"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                  </svg>
+                </button>
+                <span
+                  aria-hidden="true"
+                  className="flex items-center justify-center w-9 h-9 shrink-0 rounded-full border border-bourbon-gold/40 bg-bourbon-gold/10 font-[family-name:var(--font-playfair)] text-sm font-bold text-bourbon-gold"
+                >
+                  B
+                </span>
+                <div className="min-w-0">
+                  <p className="font-[family-name:var(--font-playfair)] text-base font-bold leading-tight text-bourbon-cream truncate">
+                    Bourbon &amp; Oak
+                  </p>
+                  <p className="text-[11px] leading-tight text-bourbon-cream/60 truncate">
+                    A real person replies, usually within a few hours
+                  </p>
+                </div>
+              </div>
+            </div>
             {chatAbout && (
-              <div className="mb-3 flex items-center gap-2 flex-wrap">
+              <div className="mb-3 flex items-center gap-2 flex-wrap max-md:mb-0 max-md:shrink-0 max-md:px-3.5 max-md:py-2 max-md:border-b max-md:border-bourbon-deep/10">
                 <p className="text-bourbon-stone text-xs">
                   Asking about{" "}
                   <span className="text-bourbon-deep font-semibold">{chatAbout}</span>
@@ -422,14 +474,17 @@ export default function AccountClient({
                 </button>
               </div>
             )}
-            <OrderChat
-              endpoint="/api/account/chat"
-              me="VISITOR"
-              channel={customerChannelName}
-              contextOrderNumber={chatAbout}
-              emptyHint="Ask us anything — an order, a bottle, delivery. Send photos and voice notes too. A real person reads every message and usually replies within a few hours."
-              showInstallCta={showInstallCta}
-            />
+            <div className="max-md:flex-1 max-md:min-h-0">
+              <OrderChat
+                endpoint="/api/account/chat"
+                me="VISITOR"
+                channel={customerChannelName}
+                contextOrderNumber={chatAbout}
+                emptyHint="Ask us anything — an order, a bottle, delivery. Send photos and voice notes too. A real person reads every message and usually replies within a few hours."
+                showInstallCta={showInstallCta}
+                mobileFullScreen
+              />
+            </div>
           </section>
         </div>
 
