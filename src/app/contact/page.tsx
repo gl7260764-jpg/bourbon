@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { SHOP } from "@/lib/locations";
 import { SOCIAL_ICON_PATHS, SOCIAL_PROFILES } from "@/lib/social";
 import ContactForm from "./ContactForm";
@@ -207,20 +206,6 @@ export default function ContactPage() {
                 <dd className="text-bourbon-stone">Closed</dd>
               </div>
             </dl>
-          </Channel>
-
-          <Channel icon={PinIcon} label="Distillery">
-            <p className="text-bourbon-deep text-sm leading-relaxed">
-              1876 Oak Barrel Lane
-              <br />
-              Bardstown, KY 40004
-            </p>
-            <Link
-              href="/visit"
-              className="inline-block mt-2 text-bourbon-gold text-sm font-semibold hover:text-bourbon-amber transition-colors"
-            >
-              Plan a visit
-            </Link>
           </Channel>
 
           <Channel icon={PinIcon} label="Shop">
