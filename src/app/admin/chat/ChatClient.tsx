@@ -548,6 +548,11 @@ function Thread({
   const [notice, setNotice] = useState<{ tone: "ok" | "info"; text: string } | null>(null);
   const noticeTimerRef = useRef<number | undefined>(undefined);
   const emailButtonRef = useRef<HTMLButtonElement>(null);
+  /* Blocked from the whole storefront: this device, their email and the IP
+     they were last seen on. See lib/blocking. */
+  const [blocked, setBlocked] = useState(false);
+  const [confirmingBlock, setConfirmingBlock] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
   useEffect(() => {
     const timer = noticeTimerRef;
     return () => window.clearTimeout(timer.current);
@@ -566,11 +571,13 @@ function Thread({
           emailSource?: EmailSource | null;
           name?: string | null;
           codename?: string | null;
+          blocked?: boolean;
           customerLastReadAt?: string | null;
           peerOnline?: boolean;
           peerTyping?: boolean;
         };
         setMessages(data.messages);
+        setBlocked(Boolean(data.blocked));
         setPeerOnline(Boolean(data.peerOnline));
         setPeerTyping(Boolean(data.peerTyping));
         setWho({
@@ -609,10 +616,13 @@ function Thread({
           messages: ChatMessage[];
           email?: string | null;
           emailSource?: EmailSource | null;
+          blocked?: boolean;
           peerOnline?: boolean;
           peerTyping?: boolean;
           customerLastReadAt?: string | null;
         };
+        // Only full loads carry it; a block made elsewhere shows up here.
+        if (data.blocked !== undefined) setBlocked(data.blocked);
         /* Presence rides the message poll rather than a timer of its own —
            it is the same 3s tick and the same row, so a second request would
            buy nothing. */
@@ -842,6 +852,48 @@ function Thread({
     }
   };
 
+  /* Block asks first; Unblock does not, since letting someone back in
+     cannot hurt anyone and is the way out of a mistake. */
+  const setBlock = async (block: boolean) => {
+    setBlockBusy(true);
+    try {
+      const res = await fetch(`/api/admin/chat/${conversationId}/block`, {
+        method: block ? "POST" : "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        emails?: number;
+        devices?: number;
+        ips?: string[];
+        skippedIp?: string | null;
+      };
+      if (!res.ok) {
+        showNotice("info", data.error ?? `Could not ${block ? "block" : "unblock"}. Please try again.`);
+        return;
+      }
+      setBlocked(block);
+      if (!block) {
+        showNotice("ok", "Unblocked. They can use the website again.");
+        return;
+      }
+      const parts = [
+        data.emails ? `${data.emails} email${data.emails === 1 ? "" : "s"}` : null,
+        data.devices ? `${data.devices} device${data.devices === 1 ? "" : "s"}` : null,
+        data.ips?.length ? `IP ${data.ips.join(", ")}` : null,
+      ].filter(Boolean);
+      showNotice(
+        "ok",
+        `Blocked: ${parts.join(" · ") || "this conversation"}.` +
+          (data.skippedIp ? ` Their IP ${data.skippedIp} is the one you are on, so it was left out.` : ""),
+      );
+    } catch {
+      showNotice("info", "Network error. Please try again.");
+    } finally {
+      setBlockBusy(false);
+      setConfirmingBlock(false);
+    }
+  };
+
   function startReply(m: ChatMessage) {
     if (editing) cancelEdit();
     setReplyTo(m);
@@ -1021,6 +1073,24 @@ function Thread({
             <path d="M4.5 7.5l7.5 5.5 7.5-5.5" />
           </svg>
           <span className="hidden sm:inline">Email</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => (blocked ? void setBlock(false) : setConfirmingBlock(true))}
+          disabled={blockBusy}
+          aria-pressed={blocked}
+          title={blocked ? "Blocked from the website. Click to unblock." : "Block them from the website"}
+          className={`flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors disabled:opacity-60 ${
+            blocked
+              ? "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+              : "border-bourbon-deep/15 text-bourbon-deep/70 hover:border-red-300 hover:text-red-600"
+          }`}
+        >
+          <svg className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M6 6l12 12" />
+          </svg>
+          <span className="hidden sm:inline">{blocked ? "Unblock" : "Block"}</span>
         </button>
       </div>
 
@@ -1225,6 +1295,18 @@ function Thread({
           busy={deleting}
           onCancel={() => setPendingDelete(null)}
           onConfirm={() => void confirmDelete()}
+        />
+      )}
+
+      {confirmingBlock && (
+        <ConfirmDelete
+          title={`Block ${customerName}?`}
+          text="They will not be able to open the website from this device, from the IP address they were last seen on, or with their email, until you unblock them. An IP can be shared by a household or office."
+          confirmLabel="Block"
+          busyLabel="Blocking…"
+          busy={blockBusy}
+          onCancel={() => setConfirmingBlock(false)}
+          onConfirm={() => void setBlock(true)}
         />
       )}
 

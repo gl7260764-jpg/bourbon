@@ -15,6 +15,7 @@ import { sendEmail } from "@/lib/mailer";
 import { getAuthMode } from "@/lib/settings";
 import { issueLoginLink } from "@/lib/login-link";
 import { buildSignInLinkEmail } from "@/lib/emails/signInLinkEmail";
+import { refuseIfBlocked } from "@/lib/blocking";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,8 @@ export async function POST(req: NextRequest) {
     );
   }
   const email = normalizeEmail(raw);
+  const blocked = await refuseIfBlocked(req, email);
+  if (blocked) return blocked;
   const code = typeof body.code === "string" ? body.code.trim() : "";
   const mode = await getAuthMode();
 

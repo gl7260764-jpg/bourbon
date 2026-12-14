@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { notifyAsync } from "@/lib/ntfy";
 import { VISITOR_COOKIE } from "@/lib/visitor";
 import { ORDER_SUBSCRIBER_SOURCE } from "@/lib/mailing-list";
+import { refuseIfBlocked } from "@/lib/blocking";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -24,6 +25,9 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
+
+  const blocked = await refuseIfBlocked(req, email);
+  if (blocked) return blocked;
 
   // Cookie is httpOnly, so this is the server's read of who is submitting.
   // It may be absent (cookie blocked, or track-visit never ran) — capturing

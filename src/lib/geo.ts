@@ -23,14 +23,18 @@ function pickHeader(headers: Headers, ...names: string[]): string | null {
   return null;
 }
 
-function extractIp(headers: Headers): string | null {
+/** The client's IP, as the host's proxy reports it. Also used to block by IP. */
+export function extractIp(headers: Headers): string | null {
   const fwd = pickHeader(headers, "x-forwarded-for");
+  let ip: string | null = null;
   if (fwd) {
     // First IP in the chain is the original client.
-    const first = fwd.split(",")[0]?.trim();
-    if (first) return first;
+    ip = fwd.split(",")[0]?.trim() || null;
   }
-  return pickHeader(headers, "x-real-ip", "cf-connecting-ip");
+  ip ??= pickHeader(headers, "x-real-ip", "cf-connecting-ip");
+  // An IPv4 client seen through an IPv6 socket arrives as ::ffff:1.2.3.4.
+  // One spelling per address, or a block stored one way misses the other.
+  return ip ? ip.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/i, "").toLowerCase() : null;
 }
 
 export async function geoFromRequest(headers: Headers): Promise<GeoInfo> {

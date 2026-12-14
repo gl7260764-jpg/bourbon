@@ -15,6 +15,7 @@ import { sendEmail } from "@/lib/mailer";
 import { sendToAdmins } from "@/lib/push";
 import { notifyAsync } from "@/lib/ntfy";
 import { maybeAutoReply } from "@/lib/chat-auto-reply";
+import { refuseIfBlocked } from "@/lib/blocking";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,8 @@ export async function POST(req: NextRequest) {
     );
   }
   const email = normalizeEmail(rawEmail);
+  const blocked = await refuseIfBlocked(req, email);
+  if (blocked) return blocked;
 
   const message = (body.message ?? "").trim();
   if (!message) {

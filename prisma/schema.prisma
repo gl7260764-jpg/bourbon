@@ -825,6 +825,31 @@ model ChatMessage {
   @@index([conversationId, deletedAt])
 }
 
+/// Someone the operator has shut out of the storefront. One row per person,
+/// carrying every identifier known for them when the block was made, so
+/// Unblock lets all of them back in at once. Enforced by src/proxy.ts on every
+/// storefront request, and at each form that takes an email address.
+///
+/// A website never sees a MAC address — it does not leave the visitor's own
+/// network — so these three are what can be blocked:
+///   emails      lowercased; refused at sign-in, checkout, chat and newsletter
+///   visitorIds  the bol_vid device cookie
+///   ips         the address the device was last seen on (Visitor.lastIp)
+model Block {
+  id         String   @id @default(cuid())
+  /// Who, in words, as the operator saw them when blocking: name, email or
+  /// device codename. Display only.
+  label      String
+  emails     String[]
+  visitorIds String[]
+  ips        String[]
+  /// Where the block was made: "chat" | "subscribers".
+  source     String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
+
 // Small key-value store for admin-editable config (e.g. the live-chat greeting).
 model Setting {
   key       String   @id
@@ -935,6 +960,11 @@ model Visitor {
   // whose earlier, pre-signup browsing is already on record.
   email           String?
   emailCapturedAt DateTime?
+
+  /// The address this device last reached us from, refreshed on every page
+  /// view. Kept only so the operator can block someone by IP; one value, not
+  /// a history, because a block needs where they are now.
+  lastIp String?
 
   visitDays   VisitDay[]
   pageViews   PageView[]

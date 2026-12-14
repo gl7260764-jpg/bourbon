@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { geoFromRequest } from "@/lib/geo";
+import { extractIp, geoFromRequest } from "@/lib/geo";
 import {
   getOrSetVisitorId,
   isLikelyBot,
@@ -34,6 +34,7 @@ export async function POST(req: NextRequest) {
           region: geo.region,
           city: geo.city,
           userAgent: ua.slice(0, 500) || null,
+          lastIp: geo.ip,
         },
       });
     } else {
@@ -44,9 +45,10 @@ export async function POST(req: NextRequest) {
         select: { id: true },
       });
       if (existing) {
+        // Bumps lastSeenAt, and keeps the IP current for blocking.
         await prisma.visitor.update({
           where: { id: visitorId },
-          data: {},
+          data: { lastIp: extractIp(req.headers) },
         });
       } else {
         const geo = await geoFromRequest(req.headers);
@@ -58,6 +60,7 @@ export async function POST(req: NextRequest) {
             region: geo.region,
             city: geo.city,
             userAgent: ua.slice(0, 500) || null,
+            lastIp: geo.ip,
           },
         });
       }

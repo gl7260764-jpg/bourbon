@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createSession, findOrCreateCustomer } from "@/lib/customer-auth";
 import { verifyLoginLink } from "@/lib/login-link";
+import { refuseIfBlocked } from "@/lib/blocking";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,10 @@ export async function GET(req: NextRequest) {
 
   const result = await verifyLoginLink(token);
   if (!result.ok) return fail(result.reason);
+
+  // A link mailed before the block must not sign them back in.
+  const blocked = await refuseIfBlocked(req, result.email);
+  if (blocked) return blocked;
 
   try {
     const customer = await findOrCreateCustomer(result.email, {});

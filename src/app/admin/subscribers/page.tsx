@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import type { SubscriberStatus } from "@prisma/client";
-import { toggleSubscriberStatus, deleteSubscriber } from "./actions";
+import {
+  toggleSubscriberStatus,
+  deleteSubscriber,
+  blockSubscriber,
+  unblockSubscriber,
+} from "./actions";
 
 export const metadata = { title: "Subscribers | Admin" };
 
@@ -35,7 +40,7 @@ export default async function AdminSubscribersPage({
         ? { status: "UNSUBSCRIBED" as SubscriberStatus }
         : {};
 
-  const [subscribers, subscribedCount, allCount, unsubscribedCount] =
+  const [subscribers, subscribedCount, allCount, unsubscribedCount, blocks] =
     await Promise.all([
       prisma.subscriber.findMany({
         where,
@@ -45,7 +50,11 @@ export default async function AdminSubscribersPage({
       prisma.subscriber.count({ where: { status: "SUBSCRIBED" } }),
       prisma.subscriber.count(),
       prisma.subscriber.count({ where: { status: "UNSUBSCRIBED" } }),
+      // A handful of rows at most; read whole rather than per subscriber.
+      prisma.block.findMany({ select: { emails: true, visitorIds: true } }),
     ]);
+  const blockedEmails = new Set(blocks.flatMap((b) => b.emails));
+  const blockedDevices = new Set(blocks.flatMap((b) => b.visitorIds));
 
   const tabs: { id: Filter; label: string; count: number }[] = [
     { id: "subscribed", label: "Subscribed", count: subscribedCount },
@@ -152,6 +161,9 @@ export default async function AdminSubscribersPage({
               <tbody>
                 {subscribers.map((s) => {
                   const isSubscribed = s.status === "SUBSCRIBED";
+                  const isBlocked =
+                    blockedEmails.has(s.email) ||
+                    Boolean(s.visitorId && blockedDevices.has(s.visitorId));
                   return (
                     <tr
                       key={s.id}
@@ -180,6 +192,11 @@ export default async function AdminSubscribersPage({
                           />
                           {isSubscribed ? "Subscribed" : "Unsubscribed"}
                         </span>
+                        {isBlocked && (
+                          <span className="ml-1.5 inline-flex items-center px-2 py-1 text-[10px] tracking-widest uppercase font-semibold bg-red-50 text-red-700">
+                            Blocked
+                          </span>
+                        )}
                       </td>
                       <td className="px-5 py-3 text-bourbon-stone text-xs">
                         {s.source ?? "—"}
@@ -195,6 +212,26 @@ export default async function AdminSubscribersPage({
                               className="text-[10px] tracking-widest uppercase font-semibold text-bourbon-stone hover:text-bourbon-gold transition-colors cursor-pointer"
                             >
                               {isSubscribed ? "Unsubscribe" : "Resubscribe"}
+                            </button>
+                          </form>
+                          <span className="text-bourbon-deep/20">·</span>
+                          <form
+                            action={(isBlocked ? unblockSubscriber : blockSubscriber).bind(null, s.id)}
+                          >
+                            <button
+                              type="submit"
+                              title={
+                                isBlocked
+                                  ? "Let them use the website again"
+                                  : "Block their email, device and IP from the whole website"
+                              }
+                              className={`text-[10px] tracking-widest uppercase font-semibold transition-colors cursor-pointer ${
+                                isBlocked
+                                  ? "text-red-700 hover:text-bourbon-gold"
+                                  : "text-bourbon-stone hover:text-red-500"
+                              }`}
+                            >
+                              {isBlocked ? "Unblock" : "Block"}
                             </button>
                           </form>
                           <span className="text-bourbon-deep/20">·</span>

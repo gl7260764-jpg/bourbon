@@ -361,11 +361,18 @@ export function ConfirmDelete({
   busy,
   onCancel,
   onConfirm,
+  title = "Delete message?",
+  confirmLabel = "Delete",
+  busyLabel = "Deleting…",
 }: {
   text: string;
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Defaults to deleting a message; the inbox's Block asks the same way. */
+  title?: string;
+  confirmLabel?: string;
+  busyLabel?: string;
 }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -388,7 +395,7 @@ export function ConfirmDelete({
         className="w-full max-w-sm rounded-xl bg-white p-5 shadow-2xl"
       >
         <h2 id="chat-delete-title" className="text-base font-semibold text-bourbon-deep">
-          Delete message?
+          {title}
         </h2>
         <p id="chat-delete-text" className="mt-1.5 text-sm leading-relaxed text-bourbon-stone">
           {text}
@@ -408,7 +415,7 @@ export function ConfirmDelete({
             disabled={busy}
             className="cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
           >
-            {busy ? "Deleting…" : "Delete"}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>

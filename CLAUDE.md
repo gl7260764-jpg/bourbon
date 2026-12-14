@@ -79,6 +79,24 @@ default. Rules live in `src/lib/visitor-traffic.ts`.
 - Anything merely unproven stays counted as human and is disclosed in the
   "How a bot is spotted" panel rather than quietly folded in.
 
+## Blocking visitors
+
+The operator can block someone from the whole storefront: **Block** in a
+storefront chat thread or on a subscriber row, undone there or at
+`/admin/blocked`. A `Block` row records the person's emails, device cookies
+(`bol_vid`) and last IPs (`Visitor.lastIp`). MAC addresses are not
+available to a website.
+
+- `src/proxy.ts` (was `middleware.ts`, now on Node so it can read the DB)
+  checks every non-admin request through `src/lib/block-gate.ts`. The list is
+  cached for 15s and the gate **fails open**: a DB error must never take the
+  store down.
+- Admin paths, `/unsubscribe` and any browser with the admin cookie are never
+  blocked.
+- Every form that takes an email calls `refuseIfBlocked()` from
+  `src/lib/blocking.ts`: sign-in, the sign-in link, checkout, chat and the
+  newsletter. Add it to any new one. Campaigns skip blocked emails.
+
 ## Architecture
 
 - **Framework**: Next.js 16 with App Router, React 19, TypeScript

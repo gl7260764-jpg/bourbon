@@ -169,7 +169,8 @@ export function renderPreview(content: CampaignContent): { html: string; text: s
 /* ---- Recipients ---------------------------------------------------------- */
 
 /**
- * SQL for "subscribed, in this campaign's audience, not yet claimed".
+ * SQL for "subscribed, in this campaign's audience, not yet claimed, not
+ * blocked".
  *
  * Raw because the not-yet-claimed part is a NOT EXISTS against CampaignSend,
  * which Prisma's query builder cannot express without loading every claimed
@@ -193,6 +194,9 @@ function audienceWhere(c: Pick<Campaign, "id" | "audience" | "selectedEmails" | 
     AND NOT EXISTS (
       SELECT 1 FROM "CampaignSend" cs
       WHERE cs."campaignId" = ${c.id} AND cs."email" = s."email"
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM "Block" b WHERE s."email" = ANY(b."emails")
     )`;
 }
 

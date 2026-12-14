@@ -6,6 +6,7 @@ import { replyToIdFrom, uploadChatAttachment, type ChatAttachment } from "@/lib/
 import { messagePreview } from "@/lib/chat-files";
 import { visitorLabel } from "@/lib/visitor";
 import { chatRecipient } from "./email/recipient";
+import { conversationSeed, findBlock } from "@/lib/blocking";
 import { customerChannel, publishChatMessage } from "@/lib/realtime";
 import { sendToCustomer } from "@/lib/push";
 import {
@@ -53,6 +54,9 @@ export async function GET(
      picks up an address given mid-conversation. The incremental polls every
      few seconds skip the lookup. */
   const recipient = after ? null : await chatRecipient(convo);
+  // Same cadence: the Block button only needs it on a full load.
+  const seed = after ? null : await conversationSeed(id);
+  const blocked = seed ? Boolean(await findBlock(seed)) : false;
 
   // The inbox being open is what "online" means for the operator.
   await touchAdminPresence().catch(() => {});
@@ -98,6 +102,9 @@ export async function GET(
     emailSource: recipient?.source ?? null,
     name: convo.customer?.fullName || null,
     codename: visitorLabel(convo.visitorId),
+    /* Full loads only, like the email. An incremental poll leaves it out
+       rather than sending a false that would flip the button back. */
+    ...(after ? {} : { blocked }),
     messages,
     // Only the operator sees these three.
     peerTyping: isFresh(convo.visitorTypingAt, TYPING_WINDOW_MS),

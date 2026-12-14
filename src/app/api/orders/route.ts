@@ -29,6 +29,7 @@ import { linkAppInstallToCustomer } from "@/lib/app-installs";
 import { getAuthMode } from "@/lib/settings";
 import { openOrderChat } from "@/lib/order-chat-opener";
 import { sendEmail } from "@/lib/mailer";
+import { refuseIfBlocked } from "@/lib/blocking";
 import { ageLabel } from "@/lib/product-format";
 import {
   buildCustomerOrderEmail,
@@ -121,6 +122,8 @@ export async function POST(req: NextRequest) {
   if (!orderNumber) return badRequest("Missing orderNumber.");
   if (!email || !email.includes("@"))
     return badRequest("Valid email is required.");
+  const blocked = await refuseIfBlocked(req, email);
+  if (blocked) return blocked;
   if (!isValidUsPhone(rawPhone)) return badRequest(US_PHONE_ERROR);
   // Stored E.164 so the admin panel and order emails show one consistent shape.
   const phone = toE164Us(rawPhone)!;
