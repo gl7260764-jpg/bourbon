@@ -5,6 +5,8 @@ import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import InvoiceCard from "@/components/InvoiceCard";
 import ChatAvatar from "@/components/ChatAvatar";
+import ChatReachBadges from "@/components/chat/ChatReachBadges";
+import type { ChatReach } from "@/lib/chat-reach";
 import {
   ComposerBanner,
   FileCard,
@@ -60,6 +62,8 @@ interface ConversationSummary {
   codename: string;
   location: string | null;
   countryCode: string | null;
+  /** App installed, and whether a reply pings them right away. */
+  reach: ChatReach;
 }
 
 interface ChatMessage {
@@ -298,6 +302,7 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
                         >
                           {c.name || c.email || c.codename}
                         </span>
+                        <ChatReachBadges reach={c.reach} variant="compact" />
                         {c.adminUnread > 0 && (
                           /* Gold, not a red alert. Nothing here is an error —
                              it is somebody waiting, and red was the only
@@ -572,6 +577,9 @@ function Thread({
   /* Blocked from the whole storefront: this device, their email and the IP
      they were last seen on. See lib/blocking. */
   const [blocked, setBlocked] = useState(false);
+  /* Installed app and instant delivery. Null until the first full load, so
+     the header does not claim "no app" before it has asked. */
+  const [reach, setReach] = useState<ChatReach | null>(null);
   const [confirmingBlock, setConfirmingBlock] = useState(false);
   const [blockBusy, setBlockBusy] = useState(false);
   useEffect(() => {
@@ -593,12 +601,14 @@ function Thread({
           name?: string | null;
           codename?: string | null;
           blocked?: boolean;
+          reach?: ChatReach | null;
           customerLastReadAt?: string | null;
           peerOnline?: boolean;
           peerTyping?: boolean;
         };
         setMessages(data.messages);
         setBlocked(Boolean(data.blocked));
+        setReach(data.reach ?? null);
         setPeerOnline(Boolean(data.peerOnline));
         setPeerTyping(Boolean(data.peerTyping));
         setWho({
@@ -638,12 +648,16 @@ function Thread({
           email?: string | null;
           emailSource?: EmailSource | null;
           blocked?: boolean;
+          reach?: ChatReach | null;
           peerOnline?: boolean;
           peerTyping?: boolean;
           customerLastReadAt?: string | null;
         };
         // Only full loads carry it; a block made elsewhere shows up here.
         if (data.blocked !== undefined) setBlocked(data.blocked);
+        /* Same cadence: installing the app or turning notifications on
+           mid-conversation shows up without reopening the thread. */
+        if (data.reach !== undefined) setReach(data.reach);
         /* Presence rides the message poll rather than a timer of its own —
            it is the same 3s tick and the same row, so a second request would
            buy nothing. */
@@ -1060,6 +1074,13 @@ function Thread({
           <p className="text-xs text-bourbon-deep/45">
             {who.codename ? `${who.codename} · ` : ""}no email yet
           </p>
+        )}
+        {/* Before you send: will this land on their lock screen now, or wait
+            until they next open the site. */}
+        {reach && (
+          <div className="mt-1">
+            <ChatReachBadges reach={reach} />
+          </div>
         )}
         </div>
         {/* Online is a property of the person, not of the thread, so it sits

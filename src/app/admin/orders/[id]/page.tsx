@@ -8,6 +8,7 @@ import { updateOrderNotes, updateOrderStatus } from "./actions";
 import SettlementPanel, { type SettlementData } from "./SettlementPanel";
 import PaymentDetailsPanel, { type PaymentDetailsData } from "./PaymentDetailsPanel";
 import OrderChatPanel from "./OrderChatPanel";
+import { chatReach } from "@/lib/chat-reach";
 import InvoicePanel, { type InvoicePanelData } from "./InvoicePanel";
 import EditOrderPanel, { type CatalogueBottle, type EditOrderData } from "./EditOrderPanel";
 import { orderIsEditable } from "@/lib/order-edit";
@@ -189,6 +190,10 @@ export default async function AdminOrderDetailPage({
         select: { adminUnread: true },
       })
     )?.adminUnread ?? 0;
+
+  /* A reply here is pushed to order.customerId, the same as the order chat
+     route does, so that is whose app and notifications count. */
+  const reach = await chatReach({ customerId: order.customerId });
 
   const paymentDetails: PaymentDetailsData = {
     orderId: order.id,
@@ -428,6 +433,7 @@ export default async function AdminOrderDetailPage({
             <OrderChatPanel
               orderNumber={order.orderNumber}
               unread={conversationUnread}
+              reach={reach}
             />
 
             <SettlementPanel data={settlement} />

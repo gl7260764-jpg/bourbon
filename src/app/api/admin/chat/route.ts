@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { messagePreview } from "@/lib/chat-files";
 import { prisma } from "@/lib/prisma";
 import { visitorLabel } from "@/lib/visitor";
+import { chatReachMany } from "@/lib/chat-reach";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,7 @@ export async function GET() {
     select: {
       id: true,
       visitorId: true,
+      customerId: true,
       lastMessageAt: true,
       lastMessageFrom: true,
       adminUnread: true,
@@ -42,6 +44,11 @@ export async function GET() {
     select: { id: true, country: true, city: true, countryCode: true },
   });
   const geoById = new Map(visitors.map((v) => [v.id, v]));
+  /* App installed, and whether a reply would ping them: two queries for the
+     whole page, not two per row. */
+  const reachById = await chatReachMany(
+    conversations.map((c) => ({ key: c.id, customerId: c.customerId, visitorId: c.visitorId })),
+  );
 
   const items = conversations.map((c) => {
     const geo = geoById.get(c.visitorId);
@@ -61,6 +68,7 @@ export async function GET() {
         ? [geo.city, geo.country].filter(Boolean).join(", ") || null
         : null,
       countryCode: geo?.countryCode ?? null,
+      reach: reachById.get(c.id) ?? { app: null, instant: false },
     };
   });
 

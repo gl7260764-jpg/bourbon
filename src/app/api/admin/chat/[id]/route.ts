@@ -9,6 +9,7 @@ import { chatRecipient } from "./email/recipient";
 import { conversationSeed, findBlock } from "@/lib/blocking";
 import { customerChannel, publishChatMessage } from "@/lib/realtime";
 import { sendToCustomer } from "@/lib/push";
+import { chatReach } from "@/lib/chat-reach";
 import {
   TYPING_WINDOW_MS,
   clearTyping,
@@ -57,6 +58,10 @@ export async function GET(
   // Same cadence: the Block button only needs it on a full load.
   const seed = after ? null : await conversationSeed(id);
   const blocked = seed ? Boolean(await findBlock(seed)) : false;
+  // App installed / reply lands instantly — full loads only, like the email.
+  const reach = after
+    ? null
+    : await chatReach({ customerId: convo.customerId, visitorId: convo.visitorId });
 
   // The inbox being open is what "online" means for the operator.
   await touchAdminPresence().catch(() => {});
@@ -104,7 +109,7 @@ export async function GET(
     codename: visitorLabel(convo.visitorId),
     /* Full loads only, like the email. An incremental poll leaves it out
        rather than sending a false that would flip the button back. */
-    ...(after ? {} : { blocked }),
+    ...(after ? {} : { blocked, reach }),
     messages,
     // Only the operator sees these three.
     peerTyping: isFresh(convo.visitorTypingAt, TYPING_WINDOW_MS),
