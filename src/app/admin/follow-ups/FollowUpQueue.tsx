@@ -180,7 +180,13 @@ export default function FollowUpQueue({
 
   async function sendOne(d: Row) {
     const e = edits[d.orderId];
-    const body: Record<string, unknown> = { action: "send", orderId: d.orderId };
+    /* The track rides along so that an order paid since this page loaded is
+       refused rather than sent the unpaid words the operator was reading. */
+    const body: Record<string, unknown> = {
+      action: "send",
+      orderId: d.orderId,
+      track: d.track,
+    };
     if (e) {
       body.subject = e.subject;
       body.paragraphs = toParagraphs(e.body);
@@ -324,7 +330,8 @@ export default function FollowUpQueue({
     return (
       <p className="bg-white border border-bourbon-deep/10 px-5 py-12 text-bourbon-stone text-sm text-center">
         Nothing to follow up. Every unpaid order has either been chased
-        recently, hit the cap, or been muted.
+        recently, hit the cap, or been muted, and every paid order has been
+        thanked.
       </p>
     );
   }
@@ -516,7 +523,10 @@ export default function FollowUpQueue({
                         {TRACK_LABEL[d.track]}
                       </span>
                       <span className="text-bourbon-stone text-xs">
-                        {ordinal(d.sequence)} follow-up · {d.ageDays} days old
+                        {d.track === "PAID_THANKS"
+                          ? "Thank-you note"
+                          : `${ordinal(d.sequence)} follow-up`}{" "}
+                        · {d.ageDays} days old
                       </span>
                       {isDone && (
                         <span className="px-2 py-0.5 text-[10px] font-bold tracking-widest uppercase bg-emerald-100 text-emerald-800">

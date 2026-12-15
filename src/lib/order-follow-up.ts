@@ -2,12 +2,14 @@ import { Prisma, SettlementState } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { firstNameOf } from "@/lib/order-welcome";
 import { getSetting, setSetting } from "@/lib/settings";
+import { SHIPPING_CHOICES } from "@/lib/order-pricing";
 import {
   MAX_DETAILS_LEN,
   MAX_FOLLOW_UPS,
   MIN_DETAILS_LEN,
   MIN_GAP_DAYS,
   STALE_DAYS,
+  THANKS_LATE_DAYS,
   detailsTemplateKey,
   type FollowUpDraft,
   type FollowUpTrack,
@@ -27,6 +29,11 @@ import {
  * it is waiting on, and for how long — and the message owns our side of it
  * where ours is the side at fault. Nothing here guesses: every sentence is
  * built from a column.
+ *
+ * Paid orders get one message too, PAID_THANKS: a thank-you that says what
+ * happens next. It is the only track that is not about an unpaid order, so it
+ * sits outside the cap and the quiet period that pace the chasing — a buyer
+ * nudged yesterday who paid today should still be thanked today.
  *
  * Nothing sends on its own. Drafts are composed for an operator to read, edit
  * and send, one order at a time or in a batch. There is no scheduler, and
@@ -58,7 +65,8 @@ export interface FollowUpQueue {
   totals: { count: number; value: number };
 }
 
-const money = (v: Prisma.Decimal | number) => `$${Number(v).toFixed(2)}`;
+const money = (v: Prisma.Decimal | number) =>
+  `$${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 const dateOf = (d: Date) =>
   d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
@@ -91,6 +99,12 @@ interface OrderRow {
   fullName: string;
   total: Prisma.Decimal;
   createdAt: Date;
+  /** PENDING or PAID: the two statuses the queue writes to. */
+  status: string;
+  /** ShippingMethod: STANDARD is Regular, EXPRESS is Express. */
+  shippingMethod: string;
+  city: string;
+  region: string;
   settlementState: string;
   paymentLabel: string | null;
   paymentOptionKey: string | null;
@@ -130,10 +144,17 @@ interface Context {
  * may have forgotten ordering reads as a scam.
  */
 export function trackFor(
-  order: Pick<OrderRow, "settlementState" | "createdAt" | "paymentProofUploadedAt">,
+  order: Pick<OrderRow, "status" | "settlementState" | "createdAt" | "paymentProofUploadedAt">,
   now: number,
 ): { track: FollowUpTrack; reason: string } {
   const ageDays = Math.floor((now - order.createdAt.getTime()) / DAY_MS);
+
+  if (order.status === "PAID") {
+    return {
+      track: "PAID_THANKS",
+      reason: `Paid, and not yet thanked. Says what happens next and asks for nothing.`,
+    };
+  }
 
   if (order.settlementState === "PROOF_SUBMITTED") {
     // Never ask for money from someone who has already sent a receipt, however
@@ -167,11 +188,29 @@ export function trackFor(
 }
 
 /**
+ * Where the order goes and how long it takes, in the terms checkout and the
+ * /shipping page already used. An order on a retired method gets no time at
+ * all rather than a guessed one.
+ */
+function shippingSentence(method: string, city: string, region: string): string {
+  const to = [city.trim(), region.trim()].filter(Boolean).join(", ");
+  const dest = to ? ` to ${to}` : "";
+  if (method === "STANDARD") {
+    return `Your order is being packed at our shop in Lexington and goes out by Regular shipping${dest}, which takes ${SHIPPING_CHOICES.standard.detail} once it is on its way.`;
+  }
+  if (method === "EXPRESS") {
+    return `Your order is being packed at our shop in Lexington and goes out by Express shipping${dest}: ${SHIPPING_CHOICES.express.detail.toLowerCase()} once it is on its way.`;
+  }
+  return `Your order is being packed at our shop in Lexington and goes out${dest} by the shipping you chose.`;
+}
+
+/**
  * Write the message.
  *
- * Every track offers a way out as plainly as it offers a way forward. These
- * are unpaid orders: a buyer who has changed their mind owes us nothing, and
- * the email that does not say so is the one that gets reported as spam.
+ * Every unpaid track offers a way out as plainly as it offers a way forward:
+ * a buyer who has changed their mind owes us nothing, and the email that does
+ * not say so is the one that gets reported as spam. The paid track has nothing
+ * to ask for, so it asks for nothing.
  */
 function compose(
   order: OrderRow,
@@ -194,6 +233,23 @@ function compose(
   const owedDetails = order.paymentDetailsIssuedAt === null;
 
   switch (track) {
+    /* The signature paragraph restates the /shipping page: UPS checks photo
+       ID, takes a 21+ signature and will not leave the box unattended. It is
+       here because a missed delivery is the most likely way a paid order goes
+       wrong from now on. */
+    case "PAID_THANKS":
+      return {
+        subject: `Thank you — order ${num} is paid`,
+        ctaLabel: "View my order",
+        paragraphs: [
+          hi,
+          `Thank you. Your payment for order ${num} (${bottles}, ${sum}) has come through and the order is confirmed.`,
+          shippingSentence(order.shippingMethod, order.city, order.region),
+          `Bourbon has to be signed for. UPS will check photo ID and take a signature from someone 21 or older, and will not leave the package at the door, so it helps if someone will be in.`,
+          `If the delivery address needs changing, or you have any question at all, reply to this email before it ships and I will sort it.`,
+        ],
+      };
+
     case "DETAILS_OWED":
       if (sequence === 1) {
         return {
@@ -304,7 +360,11 @@ export function draftFor(order: OrderRow, ctx: Context): FollowUpDraft {
   const staged = order.paymentDetailsBody?.trim() ?? "";
   const template = railKey ? (ctx.detailsTemplates.get(railKey) ?? "").trim() : "";
   const detailsDraft = staged || template;
-  const needsDetails = order.paymentDetailsIssuedAt === null;
+  /* Only an unpaid order can need somewhere to pay. A paid order with no
+     details issued was settled some other way, and offering it a details
+     editor would invite issuing details for money already received. */
+  const needsDetails =
+    order.status === "PENDING" && order.paymentDetailsIssuedAt === null;
   /* Sending issues the details too, but only when there is something real to
      issue. Below MIN_DETAILS_LEN is a half-typed line, not an account. */
   const willIssueDetails =
@@ -320,6 +380,16 @@ export function draftFor(order: OrderRow, ctx: Context): FollowUpDraft {
   });
 
   const warnings: string[] = [];
+  const paid = track === "PAID_THANKS";
+
+  /* Marking an order Paid records no date, so how long ago the money arrived
+     is unknown. The order's own age is the best proxy there is, and past this
+     point the bottles have probably left already. */
+  if (paid && ageDays >= THANKS_LATE_DAYS) {
+    warnings.push(
+      `Placed ${ageDays} days ago. If it has already shipped, mark it Shipped on the order page instead of sending this: the email says it is being packed.`,
+    );
+  }
 
   /* The one warning that can make a message untrue: both DETAILS_OWED and
      STILL_WANTED offer to put details in front of the buyer, and there is
@@ -350,7 +420,11 @@ export function draftFor(order: OrderRow, ctx: Context): FollowUpDraft {
     warnings.push(
       `Retired from the catalogue since this order: ${gone
         .map((i) => i.productName)
-        .join(", ")}. The draft offers to honour a price for something we may no longer stock.`,
+        .join(", ")}. ${
+        paid
+          ? "Check it can still be filled before telling the buyer it is being packed."
+          : "The draft offers to honour a price for something we may no longer stock."
+      }`,
     );
   }
 
@@ -361,7 +435,11 @@ export function draftFor(order: OrderRow, ctx: Context): FollowUpDraft {
     warnings.push(
       `Sold out right now: ${short
         .map((i) => i.productName)
-        .join(", ")}. Worth checking you can fill the order before inviting them back to pay for it.`,
+        .join(", ")}. ${
+        paid
+          ? "Check their bottles are set aside before telling them it is being packed."
+          : "Worth checking you can fill the order before inviting them back to pay for it."
+      }`,
     );
   }
 
@@ -398,6 +476,10 @@ const QUEUE_SELECT = {
   fullName: true,
   total: true,
   createdAt: true,
+  status: true,
+  shippingMethod: true,
+  city: true,
+  region: true,
   settlementState: true,
   paymentLabel: true,
   paymentOptionKey: true,
@@ -418,8 +500,9 @@ const QUEUE_SELECT = {
 } as const;
 
 /**
- * Every pending order, sorted oldest first, with a draft for the ones eligible
- * to be written to and a reason for the ones held back.
+ * Every pending order and every paid order not yet thanked, sorted oldest
+ * first, with a draft for the ones eligible to be written to and a reason for
+ * the ones held back.
  *
  * Held orders are listed rather than filtered away because "why is this order
  * not in the queue" is the first question an operator asks, and a silent
@@ -429,12 +512,14 @@ export async function loadFollowUpQueue(): Promise<FollowUpQueue> {
   const now = Date.now();
 
   const orders = await prisma.order.findMany({
-    where: { status: "PENDING" },
+    where: { status: { in: ["PENDING", "PAID"] } },
     orderBy: { createdAt: "asc" },
     select: { ...QUEUE_SELECT, followUpMutedAt: true },
   });
 
-  const [railRows, products, conversations] = await Promise.all([
+  const paidIds = orders.filter((o) => o.status === "PAID").map((o) => o.id);
+
+  const [railRows, products, conversations, thankedRows] = await Promise.all([
     prisma.paymentOption.findMany({ select: { key: true, label: true } }),
     prisma.product.findMany({
       where: {
@@ -454,7 +539,16 @@ export async function loadFollowUpQueue(): Promise<FollowUpQueue> {
       where: { adminUnread: { gt: 0 } },
       select: { orderId: true, customerId: true },
     }),
+    paidIds.length > 0
+      ? prisma.orderFollowUp.findMany({
+          where: { orderId: { in: paidIds }, track: "PAID_THANKS" },
+          select: { orderId: true },
+        })
+      : Promise.resolve([]),
   ]);
+  /* A paid order is thanked once. A FAILED send counts: like every claim
+     here, it may have been delivered before the transport complained. */
+  const thanked = new Set(thankedRows.map((r) => r.orderId));
 
   const detailsTemplates = await loadDetailsTemplates(
     railRows.map((r) => r.key),
@@ -497,8 +591,15 @@ export async function loadFollowUpQueue(): Promise<FollowUpQueue> {
   const held: { orderNumber: string; reason: string }[] = [];
 
   for (const order of orders) {
+    // Done, not held: nothing about a thanked order is waiting on anyone.
+    if (order.status === "PAID" && thanked.has(order.id)) continue;
     if (order.followUpMutedAt) {
       held.push({ orderNumber: order.orderNumber, reason: "Muted by an operator." });
+      continue;
+    }
+    // The cap and the quiet period pace chasing. A thank-you is not chasing.
+    if (order.status === "PAID") {
+      drafts.push(draftFor(order, ctx));
       continue;
     }
     if (order.followUpCount >= MAX_FOLLOW_UPS) {
@@ -529,7 +630,8 @@ export async function loadFollowUpQueue(): Promise<FollowUpQueue> {
   const labelByKey = new Map(railRows.map((r) => [r.key, r.label]));
   const railStats = new Map<string, { orders: number; needing: number }>();
   for (const d of drafts) {
-    if (!d.railKey) continue;
+    // A paid order has nothing left to pay, so it has no place in the rail list.
+    if (!d.railKey || d.track === "PAID_THANKS") continue;
     const cur = railStats.get(d.railKey) ?? { orders: 0, needing: 0 };
     railStats.set(d.railKey, {
       orders: cur.orders + 1,
@@ -547,13 +649,15 @@ export async function loadFollowUpQueue(): Promise<FollowUpQueue> {
     // Rails with orders that have nowhere to pay come first: that is the work.
     .sort((a, b) => b.needing - a.needing || b.orders - a.orders);
 
+  // Money still outstanding: thanking a paid order chases nothing.
+  const unpaid = drafts.filter((d) => d.track !== "PAID_THANKS");
   return {
     drafts,
     held,
     rails,
     totals: {
-      count: drafts.length,
-      value: drafts.reduce((sum, d) => sum + d.total, 0),
+      count: unpaid.length,
+      value: unpaid.reduce((sum, d) => sum + d.total, 0),
     },
   };
 }
@@ -679,6 +783,12 @@ export async function draftForOrder(orderId: string): Promise<FollowUpDraft | nu
 
 export interface FollowUpSendItem {
   orderId: string;
+  /**
+   * The track the operator was reading when they pressed send. When the order
+   * has moved since — paid, or a receipt arrived — the message they edited no
+   * longer fits it, so the send is refused rather than mailing the old words.
+   */
+  track?: FollowUpTrack;
   /** The operator's edit, when they made one. Falls back to the derived draft. */
   subject?: string;
   paragraphs?: string[];
@@ -736,11 +846,24 @@ export function validateFollowUpEdit(input: {
 }
 
 /** Eligibility, re-checked at send time so a tab left open overnight cannot send twice. */
-function ineligibleReason(
-  order: { followUpMutedAt: Date | null; followUpCount: number; lastFollowUpAt: Date | null },
+async function ineligibleReason(
+  order: {
+    id: string;
+    status: string;
+    followUpMutedAt: Date | null;
+    followUpCount: number;
+    lastFollowUpAt: Date | null;
+  },
   now: number,
-): string | null {
+): Promise<string | null> {
   if (order.followUpMutedAt) return "Follow-ups are muted on this order.";
+  if (order.status === "PAID") {
+    const already = await prisma.orderFollowUp.findFirst({
+      where: { orderId: order.id, track: "PAID_THANKS" },
+      select: { id: true },
+    });
+    return already ? "This order has already been thanked." : null;
+  }
   if (order.followUpCount >= MAX_FOLLOW_UPS) {
     return `This order has already had ${order.followUpCount} follow-ups.`;
   }
@@ -795,6 +918,7 @@ export async function sendFollowUps(
       const order = await prisma.order.findUnique({
         where: { id: item.orderId },
         select: {
+          id: true,
           orderNumber: true,
           email: true,
           status: true,
@@ -812,7 +936,7 @@ export async function sendFollowUps(
         });
         continue;
       }
-      if (order.status !== "PENDING") {
+      if (order.status !== "PENDING" && order.status !== "PAID") {
         outcomes.push({
           orderId: item.orderId,
           orderNumber: order.orderNumber,
@@ -821,7 +945,7 @@ export async function sendFollowUps(
         });
         continue;
       }
-      const blocked = ineligibleReason(order, now);
+      const blocked = await ineligibleReason(order, now);
       if (blocked) {
         outcomes.push({
           orderId: item.orderId,
@@ -856,6 +980,15 @@ export async function sendFollowUps(
           orderNumber: order.orderNumber,
           ok: false,
           error: "Could not build a draft for this order.",
+        });
+        continue;
+      }
+      if (item.track && item.track !== draft.track) {
+        outcomes.push({
+          orderId: item.orderId,
+          orderNumber: order.orderNumber,
+          ok: false,
+          error: `This order has changed since the page loaded and now needs a different message. Reload the page and read the new draft.`,
         });
         continue;
       }

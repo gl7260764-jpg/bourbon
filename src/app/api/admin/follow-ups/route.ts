@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { buildFollowUpEmail } from "@/lib/emails/followUpEmail";
-import { FOLLOW_UP_BATCH_SIZE } from "@/lib/follow-up-constants";
+import { FOLLOW_UP_BATCH_SIZE, TRACKS, type FollowUpTrack } from "@/lib/follow-up-constants";
 import {
   draftForOrder,
   saveDetailsTemplate,
@@ -124,8 +124,9 @@ export async function POST(req: NextRequest) {
         if (invalid) return fail(invalid, 400);
 
         const details = typeof body.details === "string" ? body.details : undefined;
+        const track = TRACKS.find((t): t is FollowUpTrack => t === body.track);
         const report = await sendFollowUps([
-          { orderId, subject, paragraphs, details },
+          { orderId, subject, paragraphs, details, track },
         ]);
         revalidate();
         if (!report.ok) return fail(report.error ?? "Nothing was sent.", 502);

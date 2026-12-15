@@ -77,9 +77,15 @@ export function fillWelcome(
     .trim();
 }
 
+/** A company suffix: the name field holds a business, not a person. */
+const BUSINESS_NAME = /\b(?:L\.?L\.?C|Inc|Ltd|Corp|Corporation|L\.?L\.?P|PLLC)\b\.?/i;
+
 /** First name only, for the greeting. Falls back to an empty string. */
 export function firstNameOf(fullName: string | null | undefined): string {
   if (!fullName) return "";
+  // "Hi First," from "First Choice Homes LLC Robert Terry": with a business in
+  // the name field there is no telling which word is a person's, so greet no one.
+  if (BUSINESS_NAME.test(fullName)) return "";
   const first = fullName.trim().split(/\s+/)[0] ?? "";
   // "JOHN SMITH" shouted back at someone reads worse than no name at all.
   if (first.length > 1 && first === first.toUpperCase()) {

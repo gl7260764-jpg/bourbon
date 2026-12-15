@@ -18,8 +18,18 @@ const showAll = process.argv.includes("--all");
 const rule = (ch = "-") => ch.repeat(72);
 
 (async () => {
+  const thanked = await prisma.orderFollowUp.findMany({
+    where: { track: "PAID_THANKS" },
+    select: { orderId: true },
+  });
+  // Pending orders, and paid ones not yet thanked: what the admin queue shows.
   const orders = await prisma.order.findMany({
-    where: { status: "PENDING" },
+    where: {
+      OR: [
+        { status: "PENDING" },
+        { status: "PAID", id: { notIn: thanked.map((t) => t.orderId) } },
+      ],
+    },
     orderBy: { createdAt: "asc" },
     select: {
       id: true,
@@ -28,6 +38,10 @@ const rule = (ch = "-") => ch.repeat(72);
       fullName: true,
       total: true,
       createdAt: true,
+      status: true,
+      shippingMethod: true,
+      city: true,
+      region: true,
       settlementState: true,
       paymentLabel: true,
       paymentOptionKey: true,
@@ -86,7 +100,8 @@ const rule = (ch = "-") => ch.repeat(72);
     byTrack.set(d.track, { n: cur.n + 1, value: cur.value + d.total });
   }
 
-  console.log(`pending orders: ${drafts.length}\n`);
+  const paidCount = drafts.filter((d) => d.track === "PAID_THANKS").length;
+  console.log(`pending orders: ${drafts.length - paidCount} · paid, to thank: ${paidCount}\n`);
   console.log("track               orders      value");
   for (const [track, stat] of [...byTrack].sort((a, b) => b[1].n - a[1].n)) {
     console.log(

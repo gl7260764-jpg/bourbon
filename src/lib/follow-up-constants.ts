@@ -17,13 +17,16 @@ export type FollowUpTrack =
   /** They sent a receipt and nobody has verified it. Blocked on us again. */
   | "PROOF_STALLED"
   /** Old enough that interest, not payment, is the open question. */
-  | "STILL_WANTED";
+  | "STILL_WANTED"
+  /** Paid. One thank-you that says what happens next; asks for nothing. */
+  | "PAID_THANKS";
 
 export const TRACKS: FollowUpTrack[] = [
   "DETAILS_OWED",
   "PROOF_STALLED",
   "PAYMENT_DUE",
   "STILL_WANTED",
+  "PAID_THANKS",
 ];
 
 export const TRACK_LABEL: Record<FollowUpTrack, string> = {
@@ -31,6 +34,7 @@ export const TRACK_LABEL: Record<FollowUpTrack, string> = {
   PAYMENT_DUE: "Payment due",
   PROOF_STALLED: "Receipt unverified",
   STILL_WANTED: "Confirm interest",
+  PAID_THANKS: "Paid — thank you",
 };
 
 /** Rose marks a track where the delay is ours, which is most of this queue. */
@@ -39,6 +43,7 @@ export const TRACK_BADGE: Record<FollowUpTrack, string> = {
   PAYMENT_DUE: "bg-amber-100 text-amber-800",
   PROOF_STALLED: "bg-rose-100 text-rose-800",
   STILL_WANTED: "bg-stone-200 text-stone-700",
+  PAID_THANKS: "bg-emerald-100 text-emerald-800",
 };
 
 /** One line for the operator on what each track is actually saying. */
@@ -51,7 +56,17 @@ export const TRACK_SUMMARY: Record<FollowUpTrack, string> = {
     "Acknowledges the receipt we have not verified. Asks for nothing.",
   STILL_WANTED:
     "Asks whether they still want it before chasing payment, and offers a clean exit.",
+  PAID_THANKS:
+    "Thanks a buyer whose order is paid and says what happens next: packing, shipping time, the adult signature. Sent once per order.",
 };
+
+/**
+ * A paid order placed longer ago than this has probably shipped already, and
+ * a thank-you saying the bottles "are being packed" would arrive after them.
+ * The draft still appears, with a warning: whether it has gone out is
+ * something only the operator knows, since marking an order Paid records no date.
+ */
+export const THANKS_LATE_DAYS = 14;
 
 /** Past this age the question stops being "will you pay" and becomes "do you still want it". */
 export const STALE_DAYS = 45;

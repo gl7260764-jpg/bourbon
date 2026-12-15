@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/components/chat/MessageContent.tsx"
+        ],
+        "createdAt": "2026-12-10T13:22:01.815Z",
+        "reason": "Agent: quoted-reply chip and reply/edit composer strip in the WhatsApp-style chat (commit e3c0c7a); the left bar is the standard messaging affordance marking a quote, not a decorative card accent"
+      },
+      {
+        "rule": "overused-font",
+        "value": "helvetica",
+        "files": [
+          "src/lib/emails/**"
+        ],
+        "createdAt": "2026-12-10T14:30:25.124Z",
+        "reason": "Agent: HTML email templates; email clients do not load web fonts reliably, and Helvetica/Arial is the existing house button stack in followUpEmail, orderEmails and signInLinkEmail"
+      }
+    ]
+  }
+}

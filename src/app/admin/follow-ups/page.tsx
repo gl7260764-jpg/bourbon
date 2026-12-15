@@ -60,6 +60,7 @@ export default async function AdminFollowUpsPage() {
   }
 
   const withWarnings = queue.drafts.filter((d) => d.warnings.length > 0).length;
+  const toThank = queue.drafts.length - queue.totals.count;
   const pendingCount = pendingAll._count._all;
   const pendingValue = Number(pendingAll._sum.total ?? 0);
 
@@ -74,9 +75,12 @@ export default async function AdminFollowUpsPage() {
         </h1>
         <p className="text-bourbon-stone text-sm mt-2 max-w-2xl">
           {pendingCount} order{pendingCount === 1 ? "" : "s"} are still unpaid,
-          worth {money(pendingValue)}. {queue.drafts.length}{" "}
-          can be written to now. Each draft is built from that order&rsquo;s own
-          facts — nothing sends until you press send.
+          worth {money(pendingValue)}. {queue.totals.count} can be written to
+          now
+          {toThank > 0 &&
+            `, and ${toThank} paid order${toThank === 1 ? "" : "s"} can be thanked`}
+          . Each draft is built from that order&rsquo;s own facts — nothing
+          sends until you press send.
         </p>
       </div>
 
@@ -161,7 +165,7 @@ export default async function AdminFollowUpsPage() {
             Held back
           </h2>
           <p className="text-bourbon-stone text-xs mb-3 max-w-2xl">
-            Unpaid orders deliberately not in the queue. Listed rather than
+            Orders deliberately not in the queue. Listed rather than
             hidden, because &ldquo;why is that one not here&rdquo; is the first
             thing you will want to know. The rules are: at most{" "}
             {MAX_FOLLOW_UPS} follow-ups per order, at least {MIN_GAP_DAYS} days
@@ -189,7 +193,9 @@ export default async function AdminFollowUpsPage() {
         {STALE_DAYS} days asks whether they still want it rather than asking for
         money. Otherwise it comes down to whether we ever issued payment
         details. Only the <strong>{TRACK_LABEL.PAYMENT_DUE}</strong> track
-        chases payment.
+        chases payment. A paid order gets one{" "}
+        <strong>{TRACK_LABEL.PAID_THANKS}</strong> note saying what happens
+        next, outside the cap and the quiet period, and nothing after it.
       </p>
     </>
   );
