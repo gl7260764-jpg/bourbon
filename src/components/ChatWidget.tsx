@@ -86,6 +86,8 @@ interface PollResponse {
   messages?: ChatMessage[];
   adminTyping?: boolean;
   adminOnline?: boolean;
+  /** How far we have read their messages: two blue ticks up to here. */
+  adminReadAt?: string | null;
   /** Only when asked for with ?account=1. */
   account?: {
     signedIn?: boolean;
@@ -125,6 +127,9 @@ export default function ChatWidget() {
   /* Whether someone is actually at the other end, and whether they are typing
      right now. Polled stamps, same as everywhere else — see lib/chat-presence. */
   const [adminOnline, setAdminOnline] = useState(false);
+  /* WhatsApp ticks on the visitor's own messages: one when it is saved, two
+     blue once we have read it. Every poll carries the latest. */
+  const [adminReadAt, setAdminReadAt] = useState<string | null>(null);
   const [adminTyping, setAdminTyping] = useState(false);
   // The greeting types itself out on first open. "" = still showing the
   // typing-dots indicator; fills up to the full GREETING as it "types".
@@ -319,6 +324,7 @@ export default function ChatWidget() {
         learnThread(data.conversationId, epoch);
         setAdminTyping(Boolean(data.adminTyping));
         setAdminOnline(Boolean(data.adminOnline));
+        if (data.adminReadAt !== undefined) setAdminReadAt(data.adminReadAt);
         if (data.messages?.length) mergeMessages(data.messages);
       } catch {
         // network blip — try again next tick
@@ -358,6 +364,7 @@ export default function ChatWidget() {
         const data = (await res.json()) as PollResponse;
         learnThread(data.conversationId, epoch);
         mergeMessages(data.messages ?? []);
+        if (data.adminReadAt !== undefined) setAdminReadAt(data.adminReadAt);
         if (data.account) {
           applyAccount({
             unread: Number(data.account.unread) || 0,
@@ -1101,6 +1108,15 @@ export default function ChatWidget() {
                 <Bubble
                   key={m.id}
                   sender={m.sender}
+                  /* Only once it is saved: an optimistic echo has no real
+                     time to compare and has not reached us yet. */
+                  ticks={
+                    m.sender !== "VISITOR" || isLocalId(m.id)
+                      ? null
+                      : adminReadAt && new Date(adminReadAt).getTime() >= new Date(m.createdAt).getTime()
+                        ? "read"
+                        : "sent"
+                  }
                   /* A bare photo, voice note or document has no text, and
                      used to render as an empty bubble. */
                   body={m.body.trim() ? m.body : noticeText(m)}
@@ -1215,9 +1231,12 @@ export default function ChatWidget() {
 function Bubble({
   sender,
   body,
+  ticks = null,
 }: {
   sender: "VISITOR" | "ADMIN";
   body: string;
+  /** The visitor's own messages only: sent (one tick) or read (two, blue). */
+  ticks?: "sent" | "read" | null;
 }) {
   const isVisitor = sender === "VISITOR";
   return (
@@ -1233,6 +1252,20 @@ function Bubble({
           text={body}
           linkClassName={isVisitor ? "text-bourbon-deep font-medium" : "text-bourbon-gold hover:text-bourbon-cream"}
         />
+        {ticks && (
+          <span
+            title={ticks === "read" ? "Read by Bourbon & Oak" : "Sent"}
+            aria-label={ticks === "read" ? "Read by Bourbon & Oak" : "Sent"}
+            className={`float-right -mb-0.5 ml-2 mt-1.5 ${ticks === "read" ? "text-blue-800" : "text-bourbon-deep/55"}`}
+          >
+            <svg className="h-3.5 w-3.5" viewBox="0 0 20 14" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M1 7.5l3.6 3.6L11.5 4" />
+              {ticks === "read" && (
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7.6 10.6l1 1L18.5 2" />
+              )}
+            </svg>
+          </span>
+        )}
       </div>
     </div>
   );

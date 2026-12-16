@@ -248,6 +248,28 @@ export async function appendMessage(input: {
   return toView(message);
 }
 
+/**
+ * How far the operator has read, for the customer's ticks.
+ *
+ * Derived from the operator's own unread count rather than stored: the newest
+ * `adminUnread` customer messages are the unread ones, so everything up to the
+ * customer message before them has been seen. Returns that message's time, or
+ * null when none has been read yet. The customer's two ticks and the
+ * operator's unread badge therefore always agree, because they are one number.
+ */
+export async function adminReadThrough(
+  conversationId: string,
+  adminUnread: number,
+): Promise<string | null> {
+  const lastRead = await prisma.chatMessage.findFirst({
+    where: { conversationId, sender: "VISITOR", deletedAt: null },
+    orderBy: { createdAt: "desc" },
+    skip: Math.max(0, adminUnread),
+    select: { createdAt: true },
+  });
+  return lastRead?.createdAt.toISOString() ?? null;
+}
+
 /** Clear the badge for whichever side just opened the thread. */
 export async function markRead(
   conversationId: string,

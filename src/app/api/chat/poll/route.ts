@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { findVisitorConversationId } from "@/lib/chat";
 import { getCurrentCustomer } from "@/lib/customer-auth";
+import { adminReadThrough } from "@/lib/order-chat";
 import {
   TYPING_WINDOW_MS,
   isAdminOnline,
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
     }),
     prisma.conversation.findUnique({
       where: { id: conversationId },
-      select: { adminTypingAt: true },
+      select: { adminTypingAt: true, adminUnread: true },
     }),
     isAdminOnline(),
     wantsAccount ? accountNotice(conversationId) : Promise.resolve(undefined),
@@ -120,6 +121,8 @@ export async function GET(req: NextRequest) {
     messages,
     adminTyping: isFresh(convo?.adminTypingAt, TYPING_WINDOW_MS),
     adminOnline,
+    // The visitor's own messages up to here have been read by us.
+    adminReadAt: convo ? await adminReadThrough(conversationId, convo.adminUnread) : null,
     ...(account ? { account } : {}),
   });
 }

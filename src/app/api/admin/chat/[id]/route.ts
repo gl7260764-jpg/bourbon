@@ -89,8 +89,10 @@ export async function GET(
   });
   const messages = rows.map(toView);
 
-  // Opening (full load) clears the unread badge.
-  if (!after) {
+  /* Opening (full load) clears the unread badge, and so does a poll that just
+     put a new customer message on the operator's open screen — that is them
+     reading it, and it is what turns the customer's ticks blue. */
+  if (!after || rows.some((r) => r.sender === "VISITOR")) {
     await prisma.conversation.update({
       where: { id },
       data: { adminUnread: 0 },

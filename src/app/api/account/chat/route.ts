@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import {
+  adminReadThrough,
   appendMessage,
   listMessages,
   MAX_BODY_CHARS,
@@ -52,12 +53,12 @@ export async function GET() {
   const messages = await listMessages(r.thread.id);
   await markCustomerRead(r.thread.id);
 
-  /* No read state comes back here on purpose. The customer is never told
-     whether we have opened their message — see chat-presence. */
   return NextResponse.json({
     messages,
     peerTyping: isFresh(r.thread.adminTypingAt, TYPING_WINDOW_MS),
     peerOnline: await isAdminOnline(),
+    // Their own messages up to here have been read by us: two blue ticks.
+    peerReadAt: await adminReadThrough(r.thread.id, r.thread.adminUnread),
   });
 }
 

@@ -180,9 +180,6 @@ export default function OrderChat({
     const t = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(t);
   }, []);
-  /* Read receipts are the operator's tool only. The customer never sees a
-     tick, so nobody sits watching for one. */
-  const showReadReceipts = me === "ADMIN";
 
   const load = useCallback(async () => {
     try {
@@ -192,12 +189,13 @@ export default function OrderChat({
         messages?: ChatMessage[];
         peerTyping?: boolean;
         peerOnline?: boolean;
-        customerLastReadAt?: string | null;
+        /** When the other side last read the thread: drives our ticks. */
+        peerReadAt?: string | null;
       };
       setMessages(data.messages ?? []);
       setPeerTyping(Boolean(data.peerTyping));
       setPeerOnline(Boolean(data.peerOnline));
-      setPeerReadAt(data.customerLastReadAt ?? null);
+      setPeerReadAt(data.peerReadAt ?? null);
     } catch {
       /* a dropped poll is not worth surfacing; the next one covers it */
     } finally {
@@ -661,11 +659,11 @@ export default function OrderChat({
                           been shown that we changed one of ours. */}
                       {me === "ADMIN" && m.edited && <span className="italic">Edited</span>}
                       {timeOf(m.createdAt)}
-                      {/* Operator-only. A double tick once the customer has
-                          opened the thread since this was sent. The customer
-                          never gets this on our replies. */}
-                      {showReadReceipts && mine && (
+                      {/* WhatsApp ticks on your own messages, both sides: one
+                          when sent, two blue once the other side has read it. */}
+                      {mine && (
                         <ReadTick
+                          readBy={me === "ADMIN" ? "the customer" : "Bourbon & Oak"}
                           read={Boolean(
                             peerReadAt &&
                               new Date(peerReadAt).getTime() >=
@@ -841,17 +839,18 @@ function Dot({ delay }: { delay: string }) {
 }
 
 /**
- * Sent / read ticks, shown to the operator only.
+ * Sent / read ticks on your own messages, on both sides of the thread.
  *
- * Read is derived from when the customer last opened the thread rather than
- * stored per message, which is enough to answer the only question worth
- * asking — have they seen this yet — without a row per message per reader.
+ * Read is derived from one time per thread rather than stored per message —
+ * when the customer last opened it, or how far the operator has read (see
+ * adminReadThrough) — which answers the only question worth asking, have they
+ * seen this yet, without a row per message per reader.
  */
-function ReadTick({ read }: { read: boolean }) {
+function ReadTick({ read, readBy }: { read: boolean; readBy: string }) {
   return (
     <span
-      title={read ? "Read by customer" : "Sent"}
-      aria-label={read ? "Read by customer" : "Sent"}
+      title={read ? `Read by ${readBy}` : "Sent"}
+      aria-label={read ? `Read by ${readBy}` : "Sent"}
       className={read ? "text-sky-600" : "text-bourbon-stone/50"}
     >
       <svg className="w-3.5 h-3.5" viewBox="0 0 20 14" fill="none" stroke="currentColor" strokeWidth={1.9} aria-hidden="true">

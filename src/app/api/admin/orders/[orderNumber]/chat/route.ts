@@ -56,7 +56,8 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
     messages,
     peerTyping: isFresh(thread.visitorTypingAt, TYPING_WINDOW_MS),
     peerOnline: order.customerId ? await isCustomerOnline(order.customerId) : false,
-    customerLastReadAt: thread.customerLastReadAt?.toISOString() ?? null,
+    // When the customer last opened the thread: the operator's ticks.
+    peerReadAt: thread.customerLastReadAt?.toISOString() ?? null,
   });
 }
 
