@@ -8582,6 +8582,451 @@ export const BLOG_POSTS: BlogPost[] = [
       },
     ],
   },
+  // ─────────────────────────────────────────────────────────────────────────
+  // 39. Christmas Gifts — Buying Guide
+  // ─────────────────────────────────────────────────────────────────────────
+  {
+    slug: "best-bourbon-christmas-gifts",
+    title: "The Best Bourbon Christmas Gifts for Someone You Love",
+    subtitle:
+      "A Christmas bottle gets opened at the family table, bought alongside a long gift list and delivered in the busiest week of the year. Choose for all three.",
+    excerpt:
+      "Christmas changes what makes a good bourbon gift. The bottle is often opened at the table, it shares a long gift list, and it has to arrive in the worst delivery week of the year. The bottles we recommend, how to buy for two people in one order, and how to make sure it arrives in time.",
+    category: "Buying Guide",
+    author: "Wyatt Brennan",
+    authorTitle: "Head Bartender, The Cellar at Bourbon & Oak",
+    publishedAt: "2026-12-16",
+    readTimeMinutes: 7,
+    heroImage: "/blog-btac.webp",
+    heroAlt:
+      "A bottle of Weller bourbon beside a glass with a large ice sphere, in front of backlit shelves of whiskey",
+    tags: [
+      "bourbon gifts",
+      "christmas gifts",
+      "holiday gift guide",
+      "wheated bourbon",
+      "barrel proof",
+      "gift delivery",
+    ],
+    content: [
+      {
+        type: "paragraph",
+        text: "A bourbon bought for Christmas is not the same gift as one bought on any other day of the year. It is rarely opened alone. More often it is unwrapped in front of the family, poured that evening and passed around the table, so everyone gets an opinion, not only the person it was for. It is also one present on a long list, and it has to arrive during the busiest delivery week of the year. A good Christmas bottle handles all three.",
+      },
+      {
+        type: "paragraph",
+        text: "Our [[link:/blog/bourbon-gift-guide|general bourbon gift guide]] covers budgets and the accessories to skip. This one is about what Christmas changes, with prices from our own shelves.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Choose a Bottle the Whole Table Can Enjoy",
+      },
+      {
+        type: "paragraph",
+        text: "The most common Christmas mistake is buying the strongest bottle you can afford. Barrel proof bourbon is a treat for someone who drinks it every week and a shock to a relative who has one glass a year. If the bottle is likely to be opened after dinner and shared, keep it between 90 and 103 proof.",
+      },
+      {
+        type: "list",
+        items: [
+          "[[product:weller-12-year|Weller 12 Year]] at $100, 90 proof. Made with wheat instead of rye, so it is soft and sweet rather than peppery. If we knew nothing about the person or the family, this is the bottle we would choose.",
+          "[[product:blantons-original-single-barrel|Blanton's Original Single Barrel]] at $150, 93 proof. The round bottle and the horse-and-jockey stopper look like a present before you add a ribbon, and the label names the barrel it came from.",
+          "[[product:eagle-rare-12-year|Eagle Rare 12 Year]] at $70, 101 proof. More oak and spice than the Weller, still easy to share, and the best value on this list.",
+        ],
+      },
+      {
+        type: "callout",
+        title: "If you can only buy one",
+        text: "Weller 12 Year. Gentle enough for someone who rarely drinks bourbon, good enough that a keen drinker will be glad to see it.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "For the Bourbon Lover Who Has Everything",
+      },
+      {
+        type: "paragraph",
+        text: "Some people already own every bottle above. For them, Christmas is the moment for something they would not buy for themselves: a barrel proof bottle to sip slowly through the holidays, a small pour at a time.",
+      },
+      {
+        type: "list",
+        items: [
+          "[[product:eh-taylor-barrel-proof|E.H. Taylor Barrel Proof]] at $100, 131 proof. Bottled straight from the barrel with no water added. A few drops of water in the glass opens it up.",
+          "[[product:stagg-bourbon|Stagg]] at $150, 130 proof. Rich and dark, the kind of bottle that lasts until spring because nobody pours much at once.",
+          "[[product:george-t-stagg|George T. Stagg]] at $250, 136.1 proof. Part of an annual release that many collectors spend years trying to find.",
+        ],
+      },
+      {
+        type: "paragraph",
+        text: "Not sure how strong is too strong? [[link:/blog/bourbon-proof-explained|Our guide to proof]] explains what the numbers mean in the glass.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Two Gifts in One Order",
+      },
+      {
+        type: "paragraph",
+        text: "Our minimum order is $100. That sounds awkward for a $40 bottle until you remember that a Christmas list has more than one name on it. Put two bottles in one order and send them to one address, or to yourself to hand over in person.",
+      },
+      {
+        type: "list",
+        items: [
+          "[[product:eagle-rare-10-year|Eagle Rare 10 Year]] ($40) and Eagle Rare 12 Year ($70), $110 together. One for a colleague and one for a brother-in-law, or both for one person to taste side by side.",
+          "Eagle Rare 10 Year ($40) and [[product:eh-taylor-small-batch|E.H. Taylor Small Batch]] ($80), $120 together. The Taylor is bottled in bond at 100 proof, which makes it our best bottle for cocktails.",
+          "Two bottles of Weller 12 Year, $200. One to give, and one for your own table on Christmas Day.",
+        ],
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Give a Bottle and a Recipe",
+      },
+      {
+        type: "paragraph",
+        text: "For someone who hosts, a bottle with a recipe card beats a bottle on its own. E.H. Taylor Small Batch is our choice: at 100 proof it stands up to sugar, bitters and ice. Write an Old Fashioned or one of [[link:/blog/winter-bourbon-cocktails|our winter cocktails]] on the card, and you have given them their first holiday drink too.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Make Sure It Arrives Before the 25th",
+      },
+      {
+        type: "paragraph",
+        text: "Christmas Day 2026 is a Friday. Regular shipping takes 2–5 business days and Express takes 24–48 hours, and only business days count, so the weekend before Christmas does not move a parcel. Count five business days back from the day you will hand it over, not from the 25th, and add a day spare. If that day has passed, choose Express.",
+      },
+      {
+        type: "paragraph",
+        text: "Every bourbon delivery needs a signature from someone 21 or older, and at Christmas people travel. Send it to the address where they will be when it arrives, or to yourself to give in person. Our [[link:/shipping|shipping page]] has the details, and orders over $500 ship free.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Wrapping It",
+      },
+      {
+        type: "paragraph",
+        text: "A bottle does not need a box. A ribbon at the neck and a handwritten card saying what it is and why you chose it beats any gift set. If it is a single barrel, copy the barrel number from the label onto the card. It shows the bottle was chosen for them, because it was.",
+      },
+      {
+        type: "paragraph",
+        text: "Everything here is in the [[link:/shop|shop]] now.",
+      },
+    ],
+    seo: {
+      metaTitle: "Best Bourbon Christmas Gifts for Someone You Love (2026)",
+      metaDescription:
+        "Bourbon Christmas gifts from $70 to $250: bottles the whole family can share, picks for the person who has everything, and how to get it there by the 25th.",
+      focusKeyword: "bourbon christmas gifts",
+      primaryKeywords: [
+        "bourbon christmas gifts",
+        "best bourbon for christmas",
+        "christmas gifts for bourbon lovers",
+        "bourbon christmas gift for dad",
+        "whiskey christmas gift",
+        "holiday bourbon gift",
+      ],
+      longTailKeywords: [
+        "what bourbon should I buy for christmas",
+        "best bourbon gift for someone who has everything",
+        "best bourbon to share at christmas dinner",
+        "how long does bourbon shipping take before christmas",
+        "does a bourbon delivery need a signature",
+        "best bourbon christmas gift under 100",
+        "bourbon christmas gift for a beginner",
+      ],
+      wordClusters: [
+        {
+          cluster: "Christmas Bottles",
+          terms: [
+            "wheated bourbon",
+            "single barrel",
+            "barrel proof",
+            "bottled in bond",
+            "sharing bottle",
+            "gift pairing",
+          ],
+        },
+        {
+          cluster: "Delivery & Presentation",
+          terms: [
+            "business days",
+            "express shipping",
+            "adult signature",
+            "minimum order",
+            "ribbon",
+            "handwritten card",
+          ],
+        },
+      ],
+    },
+    relatedProducts: [
+      "weller-12-year",
+      "blantons-original-single-barrel",
+      "eagle-rare-12-year",
+      "eh-taylor-barrel-proof",
+      "stagg-bourbon",
+      "eh-taylor-small-batch",
+    ],
+    faq: [
+      {
+        question: "What is the best bourbon to give for Christmas?",
+        answer:
+          "If you can only buy one, Weller 12 Year at $100. It is wheated and 90 proof, so it is soft enough for anyone at the table and good enough that a keen bourbon drinker will be glad to receive it.",
+      },
+      {
+        question: "What bourbon should I give someone who has everything?",
+        answer:
+          "A barrel proof bottle they would not buy for themselves: E.H. Taylor Barrel Proof at $100, Stagg at $150 or George T. Stagg at $250. All are over 130 proof and made to be sipped slowly with a few drops of water.",
+      },
+      {
+        question: "Is there a minimum order?",
+        answer:
+          "Yes, $100. Two bottles in one order works well at Christmas, for example Eagle Rare 10 Year and Eagle Rare 12 Year for $110.",
+      },
+      {
+        question: "How long does bourbon delivery take before Christmas?",
+        answer:
+          "Regular shipping takes 2–5 business days and Express takes 24–48 hours. Count business days back from the day you will give it, add a day spare, and choose Express if you are running late.",
+      },
+      {
+        question: "Does someone have to sign for a bourbon delivery?",
+        answer:
+          "Yes. Every delivery needs a signature from someone 21 or older, so send it to wherever the person will actually be when it arrives.",
+      },
+    ],
+  },
+  // ─────────────────────────────────────────────────────────────────────────
+  // 40. Birthday Gifts — Buying Guide
+  // ─────────────────────────────────────────────────────────────────────────
+  {
+    slug: "best-bourbon-birthday-gifts",
+    title: "The Best Bourbon Birthday Gifts, From a 21st to a 60th",
+    subtitle:
+      "A birthday bottle is for one person on their day. That makes it easier to choose well, and it opens up a few ideas Christmas does not.",
+    excerpt:
+      "A birthday bourbon is chosen for one person, so you can match it to their taste and to the year they are marking. How to pick by what they already drink, bottles for each milestone birthday, an age statement that matches a number that matters, and saving a bottle for a child's 21st.",
+    category: "Buying Guide",
+    author: "Eleanor Hayes",
+    authorTitle: "Master Distiller, Bourbon & Oak",
+    publishedAt: "2026-12-16",
+    readTimeMinutes: 7,
+    heroImage: "/image3.webp",
+    heroAlt:
+      "Five bottles of Elmer T. Lee Single Barrel bourbon on a kitchen counter around a small glass of bourbon",
+    tags: [
+      "bourbon gifts",
+      "birthday gifts",
+      "milestone birthday",
+      "age statement",
+      "single barrel",
+      "gift delivery",
+    ],
+    content: [
+      {
+        type: "paragraph",
+        text: "A birthday is the easiest time to give bourbon well. At Christmas you are buying for a table. On a birthday you are buying for one person, on their day, so the bottle can be chosen for them alone: matched to what they already drink, and to the year they are celebrating.",
+      },
+      {
+        type: "paragraph",
+        text: "For budgets and what not to buy, see [[link:/blog/bourbon-gift-guide|our general bourbon gift guide]]. This one is about birthdays, with prices from our own shelves.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Start With What They Already Drink",
+      },
+      {
+        type: "paragraph",
+        text: "Look at the bottle they have open, or ask someone who knows. It points you in one of three directions.",
+      },
+      {
+        type: "list",
+        items: [
+          "Soft and sweet. If they drink wheated bourbon, stay with it and go one step up: [[product:weller-12-year|Weller 12 Year]] at $100, or [[product:weller-cypb|Weller CYPB]] at $200, 95 proof.",
+          "Spicy and rich. If they like rye in their bourbon, [[product:eh-taylor-small-batch|E.H. Taylor Small Batch]] at $80, or [[product:russells-reserve-13-year|Russell's Reserve 13 Year]] at $200 and 114.8 proof.",
+          "Strong. If their shelf is already barrel proof, [[product:stagg-bourbon|Stagg]] at $150, or [[product:william-larue-weller|William Larue Weller]] at $250, 133.6 proof and wheated.",
+        ],
+      },
+      {
+        type: "paragraph",
+        text: "If you have nothing to go on, choose wheated and keep it near 90 proof. The [[link:/blog/wheated-vs-high-rye-bourbon|wheated versus high-rye guide]] explains why it suits the most people.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Bottles for Milestone Birthdays",
+      },
+      {
+        type: "heading",
+        level: 3,
+        text: "21st: Their First Legal Bottle",
+      },
+      {
+        type: "paragraph",
+        text: "Skip barrel proof for someone just starting. Give two bottles that teach them something instead: [[product:eagle-rare-10-year|Eagle Rare 10 Year]] ($40) and [[product:eagle-rare-12-year|Eagle Rare 12 Year]] ($70) cost $110 together, and tasted side by side they show what two more years in the barrel do. Add a pair of tasting glasses and [[link:/blog/how-to-taste-bourbon|our guide to tasting]].",
+      },
+      {
+        type: "heading",
+        level: 3,
+        text: "30th and 40th: Something With a Story",
+      },
+      {
+        type: "paragraph",
+        text: "[[product:elmer-t-lee-single-barrel|Elmer T. Lee Single Barrel]] at $80 is named for the man who created the single barrel category, and every bottle comes from one barrel. [[product:blantons-original-single-barrel|Blanton's Original Single Barrel]] at $150 prints its barrel number on the label. Both make it easy to write a card that says why you chose it.",
+      },
+      {
+        type: "heading",
+        level: 3,
+        text: "50th, 60th and Beyond: Age That Means Something",
+      },
+      {
+        type: "paragraph",
+        text: "For the big birthdays, give a bottle with real age on it. [[product:eagle-rare-17-year|Eagle Rare 17 Year]] at $250 spent seventeen years in the barrel. At the top of our shelves, [[product:pappy-van-winkle-20-year|Pappy Van Winkle 20 Year]] at $700 and [[product:pappy-van-winkle-23-year|Pappy Van Winkle 23 Year]] at $750 are the oldest bottles we stock: gifts for a day that will be remembered, and priced like it.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Match the Age Statement to a Number That Matters",
+      },
+      {
+        type: "paragraph",
+        text: "An age statement on the label tells you the youngest whiskey in the bottle. It also makes a thoughtful birthday idea: a bottle whose age matches a number that means something to the person, such as years married, years in a job or years since they moved to Kentucky. These all carry their age on the label.",
+      },
+      {
+        type: "list",
+        items: [
+          "10 years: Eagle Rare 10 Year ($40) or [[product:pappy-10|Old Rip Van Winkle 10 Year]] ($250).",
+          "12 years: Eagle Rare 12 Year ($70), Weller 12 Year ($100) or [[product:van-winkle-lot-b-12-year|Van Winkle Special Reserve Lot B 12 Year]] ($300).",
+          "13 years: Russell's Reserve 13 Year ($200).",
+          "15 years: [[product:pappy-van-winkle-15-year|Pappy Van Winkle 15 Year]] ($500).",
+          "17 years: Eagle Rare 17 Year ($250).",
+          "20 years: Pappy Van Winkle 20 Year ($700) or [[product:double-eagle-very-rare|Double Eagle Very Rare 20 Year]] ($700).",
+          "23 years: Pappy Van Winkle 23 Year ($750).",
+        ],
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Saving a Bottle for a Child's 21st",
+      },
+      {
+        type: "paragraph",
+        text: "A lovely idea, with one thing to know first: bourbon stops changing once it is bottled. It will not get older or better in the bottle, so you are saving it, not aging it. Choose something they will be glad to open in twenty years, keep it sealed, upright and out of the light, and tape a card with the date to the bottle. [[link:/blog/how-to-store-bourbon|Our storage guide]] covers the rest.",
+      },
+      {
+        type: "paragraph",
+        text: "Do not treat it as an investment. Some allocated bottles sell above their shelf price today, but nobody can promise what any bottle will be worth in twenty years. Give it for the moment it gets opened.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "Getting It There on the Day",
+      },
+      {
+        type: "paragraph",
+        text: "Regular shipping takes 2–5 business days and Express takes 24–48 hours. Delivery times count business days only, so for a weekend birthday aim to have it arrive by the Thursday or Friday before.",
+      },
+      {
+        type: "paragraph",
+        text: "Someone 21 or older has to sign when it arrives. For a surprise, send it to yourself and hand it over, or to someone you trust at their address. Our [[link:/shipping|shipping page]] has the details. There is a $100 minimum order, and shipping is free over $500.",
+      },
+      {
+        type: "heading",
+        level: 2,
+        text: "The Card Matters More Than the Box",
+      },
+      {
+        type: "paragraph",
+        text: "Write the name of the bottle, its age or barrel number, and one line about why you chose it for them. A barrel number, or an age that matches their years, turns a bottle into a present nobody else could have given.",
+      },
+      {
+        type: "paragraph",
+        text: "Everything here is in the [[link:/shop|shop]].",
+      },
+    ],
+    seo: {
+      metaTitle: "Best Bourbon Birthday Gifts, From a 21st to a 60th",
+      metaDescription:
+        "Bourbon birthday gifts chosen for one person: pick by what they drink, bottles for a 21st, 40th or 60th, age statements that match a year, and on-time delivery.",
+      focusKeyword: "bourbon birthday gifts",
+      primaryKeywords: [
+        "bourbon birthday gifts",
+        "best bourbon for a birthday",
+        "birthday gifts for bourbon lovers",
+        "milestone birthday bourbon",
+        "21st birthday bourbon gift",
+        "50th birthday bourbon gift",
+      ],
+      longTailKeywords: [
+        "what bourbon should I buy for a 21st birthday",
+        "best bourbon for a 50th birthday",
+        "bourbon with an age statement as a gift",
+        "should I save a bottle of bourbon for my child's 21st",
+        "does bourbon age in the bottle",
+        "best bourbon birthday gift for my husband",
+        "how to send bourbon for a birthday",
+      ],
+      wordClusters: [
+        {
+          cluster: "Choosing the Bottle",
+          terms: [
+            "wheated bourbon",
+            "high-rye bourbon",
+            "barrel proof",
+            "single barrel",
+            "age statement",
+            "milestone birthday",
+          ],
+        },
+        {
+          cluster: "Keeping & Sending",
+          terms: [
+            "sealed bottle",
+            "upright storage",
+            "adult signature",
+            "business days",
+            "minimum order",
+            "handwritten card",
+          ],
+        },
+      ],
+    },
+    relatedProducts: [
+      "weller-12-year",
+      "eagle-rare-10-year",
+      "eagle-rare-12-year",
+      "elmer-t-lee-single-barrel",
+      "blantons-original-single-barrel",
+      "eagle-rare-17-year",
+    ],
+    faq: [
+      {
+        question: "What is a good bourbon for a 21st birthday?",
+        answer:
+          "Two bottles rather than one strong one. Eagle Rare 10 Year and Eagle Rare 12 Year cost $110 together and, tasted side by side, show what two more years in the barrel do. Avoid barrel proof for someone just starting out.",
+      },
+      {
+        question: "What bourbon should I give for a 50th or 60th birthday?",
+        answer:
+          "A bottle with real age on it. Eagle Rare 17 Year at $250 is the best value; Pappy Van Winkle 20 Year at $700 and 23 Year at $750 are the oldest bottles we stock.",
+      },
+      {
+        question: "Does bourbon get better if I keep it for years?",
+        answer:
+          "No. Bourbon stops changing once it is bottled. A bottle saved for a child's 21st is a lovely gift, but keep it sealed, upright and out of the light, and do not expect it to improve or to rise in value.",
+      },
+      {
+        question: "Can I send bourbon as a birthday surprise?",
+        answer:
+          "Yes, but someone 21 or older has to sign for it. Send it to yourself to hand over, or to someone you trust at their address.",
+      },
+      {
+        question: "Is there a minimum order?",
+        answer: "Yes, $100. Shipping is free on orders over $500.",
+      },
+    ],
+  },
 ];
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
