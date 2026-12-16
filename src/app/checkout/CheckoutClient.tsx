@@ -27,6 +27,7 @@ import type { OrderSnapshot } from "@/lib/order-snapshot";
 import { useCart } from "@/components/CartContext";
 import DiscountLabel from "@/components/DiscountLabel";
 import { useRouter } from "next/navigation";
+import { POPUP_CAPTURED_KEY } from "@/lib/popup-constants";
 import {
   clearProfile,
   loadProfile,
@@ -625,6 +626,16 @@ function CheckoutForm() {
       );
       setPlacing(false);
       return;
+    }
+
+    /* The order has put the buyer on the mailing list (see
+       addBuyerToMailingList), so the signup popup has nothing left to ask
+       this device. Set before leaving checkout, where the popup is held back,
+       so it never shows on the page they land on. */
+    try {
+      localStorage.setItem(POPUP_CAPTURED_KEY, "1");
+    } catch {
+      /* storage blocked: the popup asks the server instead */
     }
 
     // Persist contact + address for next time, or honor opt-out

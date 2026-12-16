@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import Image from "next/image";
 import {
   DEFAULT_POPUP_SETTINGS,
+  POPUP_CAPTURED_KEY,
   normalizePopupSettings,
   type PopupSettings,
 } from "@/lib/popup-constants";
@@ -15,7 +16,7 @@ import {
 // checkout to ask for an email costs an order.
 const SUPPRESSED_PREFIXES = ["/checkout"];
 
-const CAPTURED_KEY = "bourbon-email-captured";
+const CAPTURED_KEY = POPUP_CAPTURED_KEY;
 const DISMISSED_KEY = "bourbon-email-dismissed-at";
 const AGE_VERIFIED_KEY = "bourbon-age-verified";
 
@@ -78,6 +79,8 @@ export default function EmailCapturePopup() {
     if (suppressed || !shouldAsk(settings)) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let cancelled = false;
 
     // The age gate blocks the whole page and is itself a modal; stacking a
     // second one on top of it would be unusable. Wait for it to clear, then
@@ -90,15 +93,35 @@ export default function EmailCapturePopup() {
       return false;
     };
 
-    if (startWhenVerified()) {
-      return () => clearTimeout(timer);
-    }
-
-    const poll = setInterval(() => {
-      if (startWhenVerified()) clearInterval(poll);
-    }, 1000);
+    /* Someone already on the list — a buyer checkout added, or a subscriber
+       signed in on a new device — is never asked. The server knows only the
+       addresses this device has proven (sign-in, an earlier signup, the
+       installed app); a yes is remembered so the question is asked once. */
+    const arm = () => {
+      if (cancelled || startWhenVerified()) return;
+      poll = setInterval(() => {
+        if (startWhenVerified()) clearInterval(poll);
+      }, 1000);
+    };
+    fetch("/api/newsletter/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { subscribed?: boolean } | null) => {
+        if (cancelled) return;
+        if (data?.subscribed) {
+          try {
+            localStorage.setItem(CAPTURED_KEY, "1");
+          } catch {
+            /* storage blocked: the server answers again next time */
+          }
+          return;
+        }
+        arm();
+      })
+      // Unknown is not a yes: ask as before rather than never.
+      .catch(() => arm());
 
     return () => {
+      cancelled = true;
       clearInterval(poll);
       clearTimeout(timer);
     };

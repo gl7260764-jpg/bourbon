@@ -3,6 +3,11 @@
 // safe in the browser bundle.
 
 export const POPUP_ENABLED_KEY = "email_popup_enabled";
+
+/** localStorage flag: this device's person is on the list, so the signup
+    popup never asks again. Set by the popup on signup, by checkout once an
+    order has put the buyer on the list, and from /api/newsletter/status. */
+export const POPUP_CAPTURED_KEY = "bourbon-email-captured";
 export const POPUP_DELAY_KEY = "email_popup_delay_seconds";
 export const POPUP_NAG_KEY = "email_popup_nag_until_subscribed";
 export const POPUP_REPROMPT_DAYS_KEY = "email_popup_reprompt_days";
