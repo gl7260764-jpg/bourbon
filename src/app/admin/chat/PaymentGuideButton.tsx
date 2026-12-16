@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GUIDE_METHODS, validateRecipient, type GuideMethod } from "@/lib/payment-guide";
+import { GUIDE_METHODS, takesCashtag, validateRecipient, type GuideMethod } from "@/lib/payment-guide";
 
 /* The last address used for each method, so the operator types it once. */
 const STORE_KEY = "bourbon-admin-pay-guide";
 
-type Saved = Partial<Record<GuideMethod, { email: string; phone: string }>>;
+type Saved = Partial<Record<GuideMethod, { email: string; phone: string; cashtag?: string }>>;
 
 function readSaved(): Saved {
   try {
@@ -34,6 +34,7 @@ export default function PaymentGuideButton<M extends { id: string }>({
   const [method, setMethod] = useState<GuideMethod | null>(null);
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [cashtag, setCashtag] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -67,12 +68,13 @@ export default function PaymentGuideButton<M extends { id: string }>({
     setMethod(m);
     setEmail(saved?.email ?? "");
     setPhone(saved?.phone ?? "");
+    setCashtag(saved?.cashtag ?? "");
     setError(null);
   };
 
   const send = async () => {
     if (!method || busy) return;
-    const checked = validateRecipient(email, phone);
+    const checked = validateRecipient(method, { email, phone, cashtag });
     if (!checked.ok) {
       setError(checked.error);
       return;
@@ -83,7 +85,7 @@ export default function PaymentGuideButton<M extends { id: string }>({
       const res = await fetch(`/api/admin/chat/${conversationId}/payment-guide`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method, email, phone }),
+        body: JSON.stringify({ method, email, phone, cashtag }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: M; error?: string };
       if (!res.ok || !data.message) {
@@ -93,7 +95,10 @@ export default function PaymentGuideButton<M extends { id: string }>({
       try {
         localStorage.setItem(
           STORE_KEY,
-          JSON.stringify({ ...readSaved(), [method]: { email: email.trim(), phone: phone.trim() } }),
+          JSON.stringify({
+            ...readSaved(),
+            [method]: { email: email.trim(), phone: phone.trim(), cashtag: cashtag.trim() },
+          }),
         );
       } catch {
         /* private mode — they just type it again next time */
@@ -184,6 +189,22 @@ export default function PaymentGuideButton<M extends { id: string }>({
               <p className="mt-1 text-xs text-bourbon-deep/55">
                 Where they should send the money. Fill in at least one.
               </p>
+              {method && takesCashtag(method) && (
+                <label className="mt-2 block text-xs font-medium text-bourbon-deep/70">
+                  $Cashtag
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                    value={cashtag}
+                    onChange={(e) => setCashtag(e.target.value)}
+                    placeholder="$YourCashtag"
+                    className={`mt-1 ${field}`}
+                    autoFocus
+                  />
+                </label>
+              )}
               <label className="mt-2 block text-xs font-medium text-bourbon-deep/70">
                 Email
                 <input
@@ -194,7 +215,7 @@ export default function PaymentGuideButton<M extends { id: string }>({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="payments@example.com"
                   className={`mt-1 ${field}`}
-                  autoFocus
+                  autoFocus={!(method && takesCashtag(method))}
                 />
               </label>
               <label className="mt-2 block text-xs font-medium text-bourbon-deep/70">
@@ -225,7 +246,7 @@ export default function PaymentGuideButton<M extends { id: string }>({
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || (!email.trim() && !phone.trim())}
+                  disabled={busy || (!email.trim() && !phone.trim() && !cashtag.trim())}
                   className="rounded-lg bg-bourbon-gold px-3 py-1.5 text-sm font-semibold text-bourbon-deep hover:bg-bourbon-amber cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {busy ? "Sending…" : "Send"}

@@ -12,7 +12,13 @@ import {
   renderToBuffer,
 } from "@react-pdf/renderer";
 import { registerFonts } from "@/lib/invoice-pdf";
-import { guideName, guideSteps, type GuideMethod, type GuideRecipient } from "@/lib/payment-guide";
+import {
+  guideName,
+  guideSteps,
+  recipientLines,
+  type GuideMethod,
+  type GuideRecipient,
+} from "@/lib/payment-guide";
 
 /**
  * The picture that goes with a payment guide: four drawn phone screens, with
@@ -283,7 +289,7 @@ function FaceIdIcon() {
 type Frame = { screen: ReactNode };
 
 function applePayFrames(r: GuideRecipient): Frame[] {
-  const to = (r.email ?? r.phone)!;
+  const to = recipientLines(r)[0];
   return [
     {
       screen: (
@@ -394,8 +400,109 @@ function applePayFrames(r: GuideRecipient): Frame[] {
   ];
 }
 
+/** Cash App's home screen: type an amount on the keypad, then Pay. */
+function CashKeypad({ amountTap = false, payTap = false }: { amountTap?: boolean; payTap?: boolean }) {
+  const amount = (
+    <View style={{ alignItems: "center", paddingVertical: 5 }}>
+      <Text style={{ fontSize: 22, fontWeight: 700, color: "#FFFFFF" }}>$</Text>
+      <Text style={{ fontSize: 6, color: "#FFFFFF", marginTop: 1 }}>Your order total</Text>
+    </View>
+  );
+  const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "‹"];
+  return (
+    <View style={{ flex: 1, backgroundColor: GREEN, borderRadius: 12, padding: 8, marginTop: 2 }}>
+      <View style={{ marginTop: 4 }}>
+        {amountTap ? (
+          <Tap tag="TYPE" style={{ borderColor: "#FACC15", backgroundColor: "#22C55E" }}>
+            {amount}
+          </Tap>
+        ) : (
+          amount
+        )}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 6 }}>
+        {keys.map((k) => (
+          <View key={k} style={{ width: "33.33%", height: 19, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 9, fontWeight: 600, color: "#FFFFFF" }}>{k}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={{ flex: 1 }} />
+      <View style={{ flexDirection: "row" }}>
+        <View style={{ flex: 1, marginRight: 3 }}>
+          <Button label="Request" color="#15803D" />
+        </View>
+        <View style={{ flex: 1, marginLeft: 3 }}>
+          {payTap ? <Button label="Pay" tap /> : <Button label="Pay" color="#15803D" />}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function cashAppFrames(r: GuideRecipient): Frame[] {
+  const to = recipientLines(r)[0];
+  return [
+    {
+      screen: (
+        <Phone>
+          <CashKeypad amountTap />
+        </Phone>
+      ),
+    },
+    {
+      screen: (
+        <Phone>
+          <CashKeypad payTap />
+        </Phone>
+      ),
+    },
+    {
+      screen: (
+        <Phone>
+          <ScreenTitle>Pay</ScreenTitle>
+          <Field label="To: name, $Cashtag, phone or email" value={to} tap />
+          <Tap style={{ marginTop: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", padding: 5 }}>
+              <Avatar size={13} color="#86EFAC" />
+              <View style={{ marginLeft: 5, flex: 1 }}>
+                <Text style={{ fontSize: 5.2, fontWeight: 600 }}>{to}</Text>
+                <Text style={{ fontSize: 4.8, color: STONE, marginTop: 1 }}>Select</Text>
+              </View>
+            </View>
+          </Tap>
+          <Keyboard />
+        </Phone>
+      ),
+    },
+    {
+      screen: (
+        <Phone>
+          <View style={{ alignItems: "center" }}>
+            <Avatar size={18} color="#86EFAC" />
+            <Text style={{ fontSize: 5.5, marginTop: 2, color: STONE }}>{to}</Text>
+          </View>
+          <View style={{ alignItems: "center", marginTop: 12 }}>
+            <Text style={{ fontSize: 22, fontWeight: 700, color: GREEN }}>$</Text>
+            <Text style={{ fontSize: 6, color: STONE, marginTop: 2 }}>Your order total</Text>
+          </View>
+          <View style={{ marginTop: 12, flexDirection: "row", alignItems: "center", padding: 5, borderRadius: 6, backgroundColor: FILL }}>
+            <Svg width={9} height={9} viewBox="0 0 24 24">
+              <Circle cx="12" cy="12" r="11" fill={GREEN} />
+              <Path d="M7 12.5 L10.5 16 L17 8.5" stroke="#FFFFFF" strokeWidth={2.4} fill="none" />
+            </Svg>
+            <Text style={{ fontSize: 5.8, marginLeft: 5, color: STONE }}>Check the name shown</Text>
+          </View>
+          <View style={{ flex: 1 }} />
+          <Button label="Pay" tap color={GREEN} />
+        </Phone>
+      ),
+    },
+  ];
+}
+
 function chimeFrames(r: GuideRecipient): Frame[] {
-  const to = (r.email ?? r.phone)!;
+  const to = recipientLines(r)[0];
   return [
     {
       screen: (
@@ -481,7 +588,7 @@ function chimeFrames(r: GuideRecipient): Frame[] {
 }
 
 function zelleFrames(r: GuideRecipient): Frame[] {
-  const to = (r.email ?? r.phone)!;
+  const to = recipientLines(r)[0];
   const PURPLE = "#6D28D9";
   return [
     {
@@ -575,6 +682,8 @@ function framesFor(method: GuideMethod, r: GuideRecipient): Frame[] {
   switch (method) {
     case "apple-pay":
       return applePayFrames(r);
+    case "cash-app":
+      return cashAppFrames(r);
     case "chime":
       return chimeFrames(r);
     case "zelle":
@@ -587,9 +696,9 @@ function GuideDoc({ method, recipient }: { method: GuideMethod; recipient: Guide
   const steps = guideSteps(method, recipient);
   return (
     <Document title={`How to pay with ${guideName(method)}`} author="Bourbon & Oak">
-      {/* One recipient line instead of three: trim the page to match. */}
+      {/* Each extra address in the Send to box adds a line: grow the page to match. */}
       <Page
-        size={[PAGE_W, recipient.email && recipient.phone ? PAGE_H : PAGE_H - 26]}
+        size={[PAGE_W, PAGE_H + 26 * (recipientLines(recipient).length - 2)]}
         style={s.page}
       >
         <View style={s.brandRow}>
@@ -601,9 +710,12 @@ function GuideDoc({ method, recipient }: { method: GuideMethod; recipient: Guide
         <View style={s.sendTo}>
           <Text style={s.sendToLabel}>Send to</Text>
           <View>
-            {recipient.email && <Text style={s.sendToValue}>{recipient.email}</Text>}
-            {recipient.email && recipient.phone && <Text style={s.sendToOr}>or</Text>}
-            {recipient.phone && <Text style={s.sendToValue}>{recipient.phone}</Text>}
+            {recipientLines(recipient).map((line, i) => (
+              <View key={line}>
+                {i > 0 && <Text style={s.sendToOr}>or</Text>}
+                <Text style={s.sendToValue}>{line}</Text>
+              </View>
+            ))}
           </View>
         </View>
 

@@ -12,10 +12,11 @@ import { formatUsPhone, isValidUsPhone, US_PHONE_ERROR } from "@/lib/phone";
  * drift apart.
  */
 
-export type GuideMethod = "apple-pay" | "chime" | "zelle";
+export type GuideMethod = "apple-pay" | "cash-app" | "chime" | "zelle";
 
 export const GUIDE_METHODS: { key: GuideMethod; label: string }[] = [
   { key: "apple-pay", label: "Apple Pay (Apple Cash)" },
+  { key: "cash-app", label: "Cash App" },
   { key: "chime", label: "Chime" },
   { key: "zelle", label: "Zelle" },
 ];
@@ -28,23 +29,41 @@ export function guideLabel(method: GuideMethod): string {
   return GUIDE_METHODS.find((m) => m.key === method)!.label;
 }
 
-/** Where the customer sends the money. At least one of the two is set. */
+/** Where the customer sends the money. At least one is set. */
 export interface GuideRecipient {
+  /** Cash App only, always with its "$", e.g. "$BourbonOak". */
+  cashtag: string | null;
   email: string | null;
   /** Display form, e.g. "(202) 555-0147". */
   phone: string | null;
 }
 
+/** Only Cash App pays to a $Cashtag; the other apps have no such thing. */
+export function takesCashtag(method: GuideMethod): boolean {
+  return method === "cash-app";
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/* Cash App's rule: up to 20 letters or numbers, at least one a letter. */
+const CASHTAG_RE = /^(?=.*[a-z])[a-z0-9]{1,20}$/i;
 
 export function validateRecipient(
-  rawEmail: string,
-  rawPhone: string,
+  method: GuideMethod,
+  raw: { email?: string; phone?: string; cashtag?: string },
 ): { ok: true; recipient: GuideRecipient } | { ok: false; error: string } {
-  const email = rawEmail.trim().toLowerCase();
-  const phone = rawPhone.trim();
-  if (!email && !phone) {
-    return { ok: false, error: "Enter the email address or the phone number they should pay — at least one." };
+  const email = (raw.email ?? "").trim().toLowerCase();
+  const phone = (raw.phone ?? "").trim();
+  const tag = takesCashtag(method) ? (raw.cashtag ?? "").trim().replace(/^\$/, "") : "";
+  if (!email && !phone && !tag) {
+    return {
+      ok: false,
+      error: takesCashtag(method)
+        ? "Enter the $Cashtag, email or phone number they should pay — at least one."
+        : "Enter the email address or the phone number they should pay — at least one.",
+    };
+  }
+  if (tag && !CASHTAG_RE.test(tag)) {
+    return { ok: false, error: "A $Cashtag is up to 20 letters or numbers, like $BourbonOak." };
   }
   if (email && !EMAIL_RE.test(email)) {
     return { ok: false, error: "That email address doesn't look right." };
@@ -54,20 +73,32 @@ export function validateRecipient(
   }
   return {
     ok: true,
-    recipient: { email: email || null, phone: phone ? formatUsPhone(phone) : null },
+    recipient: {
+      cashtag: tag ? `$${tag}` : null,
+      email: email || null,
+      phone: phone ? formatUsPhone(phone) : null,
+    },
   };
+}
+
+/** Every address given, best first: the one to show in a drawn To: field. */
+export function recipientLines(r: GuideRecipient): string[] {
+  return [r.cashtag, r.email, r.phone].filter((v): v is string => Boolean(v));
 }
 
 /** The address block, said once at the top so the steps can stay short. */
 function sendToLines(r: GuideRecipient): string[] {
-  if (r.email && r.phone) return [`Send to: ${r.email}`, `or ${r.phone}`];
-  return [`Send to: ${r.email ?? r.phone}`];
+  return recipientLines(r).map((v, i) => (i === 0 ? `Send to: ${v}` : `or ${v}`));
 }
 
 /** "the email or number above" — whichever the operator gave. */
 function above(r: GuideRecipient): string {
-  if (r.email && r.phone) return "the email or number above";
-  return r.email ? "the email above" : "the number above";
+  const nouns = [r.cashtag && "$Cashtag", r.email && "email", r.phone && "number"].filter(
+    (v): v is string => Boolean(v),
+  );
+  const said =
+    nouns.length === 1 ? nouns[0] : `${nouns.slice(0, -1).join(", ")} or ${nouns[nouns.length - 1]}`;
+  return `the ${said} above`;
 }
 
 /** Short name for the message and the picture's title. */
@@ -88,6 +119,13 @@ export function guideSteps(method: GuideMethod, r: GuideRecipient): string[] {
         `In To:, enter ${above(r)}.`,
         "Tap + and choose Apple Cash.",
         "Enter your order total and tap Send.",
+      ];
+    case "cash-app":
+      return [
+        "Open Cash App and type your order total.",
+        "Tap Pay.",
+        `In To:, enter ${above(r)}.`,
+        "Select it, check the name and tap Pay.",
       ];
     case "chime":
       return [

@@ -30,7 +30,7 @@ export async function POST(
 ) {
   const { id } = await params;
 
-  let body: { method?: unknown; email?: unknown; phone?: unknown };
+  let body: { method?: unknown; email?: unknown; phone?: unknown; cashtag?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -40,10 +40,12 @@ export async function POST(
   if (!isGuideMethod(method)) {
     return NextResponse.json({ error: "Pick a payment method." }, { status: 400 });
   }
-  const checked = validateRecipient(
-    typeof body.email === "string" ? body.email : "",
-    typeof body.phone === "string" ? body.phone : "",
-  );
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  const checked = validateRecipient(method, {
+    email: str(body.email),
+    phone: str(body.phone),
+    cashtag: str(body.cashtag),
+  });
   if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
   const recipient = checked.recipient;
 
