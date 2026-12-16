@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import InvoiceCard from "@/components/InvoiceCard";
 import ChatAvatar from "@/components/ChatAvatar";
 import ChatReachBadges from "@/components/chat/ChatReachBadges";
+import PaymentGuideButton from "./PaymentGuideButton";
 import type { ChatReach } from "@/lib/chat-reach";
 import {
   ComposerBanner,
@@ -80,6 +81,8 @@ interface ChatMessage {
   file?: ChatFile | null;
   replyTo?: ReplyRef | null;
   edited?: boolean;
+  /** A payment guide picture — shown whole, never cropped. */
+  guide?: boolean;
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
@@ -1207,7 +1210,7 @@ function Thread({
                        invoice. Documents are shown whole and taller; snapshots
                        keep the old crop. */
                     className={
-                      m.invoice
+                      m.invoice || m.guide
                         ? "mb-1 max-h-96 w-auto rounded-lg"
                         : "mb-1 max-h-56 w-full rounded-lg object-cover"
                     }
@@ -1292,6 +1295,15 @@ function Thread({
                 d="M21.4 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.2-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
             </svg>
           </button>
+          <PaymentGuideButton<ChatMessage>
+            conversationId={conversationId}
+            disabled={sending || Boolean(editing)}
+            onSent={(message) => {
+              setMessages((prev) => [...prev, message]);
+              lastIdRef.current = message.id;
+              onActivity();
+            }}
+          />
           <textarea
             ref={textRef}
             value={draft}

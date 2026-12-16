@@ -15,6 +15,7 @@ import { messagePreview } from "@/lib/chat-files";
 import { customerChannel, publishChatMessage } from "@/lib/realtime";
 import { maybeAutoReply } from "@/lib/chat-auto-reply";
 import { notifyAsync } from "@/lib/ntfy";
+import { paymentCountdownFor } from "@/lib/order-countdown";
 import {
   TYPING_WINDOW_MS,
   clearTyping,
@@ -59,6 +60,8 @@ export async function GET() {
     peerOnline: await isAdminOnline(),
     // Their own messages up to here have been read by us: two blue ticks.
     peerReadAt: await adminReadThrough(r.thread.id, r.thread.adminUnread),
+    // Just ordered and nobody has answered yet: the 5-minute clock.
+    countdown: await paymentCountdownFor(r.customer.id, r.thread.id),
   });
 }
 

@@ -34,7 +34,7 @@ const FONT_DIR = path.join(process.cwd(), "src", "lib", "fonts");
 /* Registered once per process. react-pdf keeps a module-level registry, so
    re-registering on every render leaks and slows cold starts. */
 let fontsReady = false;
-function registerFonts() {
+export function registerFonts() {
   if (fontsReady) return;
   Font.register({
     family: "Inter",

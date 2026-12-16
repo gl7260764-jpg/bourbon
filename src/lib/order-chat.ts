@@ -2,6 +2,7 @@ import type { ChatMessageKind, ChatSender, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { signedChatDocumentUrl, signedChatMediaUrl } from "@/lib/cloudinary";
 import { isDocumentMime, messagePreview } from "@/lib/chat-files";
+import { PAYMENT_GUIDE_FILE_NAME } from "@/lib/payment-guide";
 
 /**
  * Order-scoped conversations.
@@ -35,6 +36,8 @@ export type ChatMessageView = {
   replyTo: { id: string; sender: ChatSender; text: string; deleted: boolean } | null;
   /** Edited after sending. Surfaces choose whether to say so. */
   edited: boolean;
+  /** A payment guide picture: shown whole and large, never cropped. */
+  guide: boolean;
 };
 
 /* Every read of a message selects exactly this, so a field added to the view
@@ -158,6 +161,7 @@ export function toView(m: MessageRow): ChatMessageView {
         }
       : null,
     edited: !!m.editedAt,
+    guide: m.kind === "IMAGE" && m.mediaFileName === PAYMENT_GUIDE_FILE_NAME,
   };
 }
 

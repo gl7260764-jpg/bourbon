@@ -3,12 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { MAX_CHAT_MESSAGE_LEN } from "@/lib/chat";
 import { appendMessage, MESSAGE_SELECT, toView } from "@/lib/order-chat";
 import { replyToIdFrom, uploadChatAttachment, type ChatAttachment } from "@/lib/chat-attachments";
-import { messagePreview } from "@/lib/chat-files";
 import { visitorLabel } from "@/lib/visitor";
 import { chatRecipient } from "./email/recipient";
 import { conversationSeed, findBlock } from "@/lib/blocking";
-import { customerChannel, publishChatMessage } from "@/lib/realtime";
-import { sendToCustomer } from "@/lib/push";
+import { notifyCustomerOfReply } from "@/lib/admin-reply-notify";
 import { chatReach } from "@/lib/chat-reach";
 import {
   TYPING_WINDOW_MS,
@@ -224,27 +222,10 @@ export async function POST(
   /* Neither of these may fail the reply — the message is already written and
      the dashboard polls regardless. */
   if (convo.customerId) {
-    const line = messagePreview({
-      ...created,
+    await notifyCustomerOfReply(convo.customerId, created, {
       mediaMimeType: attachment?.mediaMimeType,
       mediaFileName: attachment?.mediaFileName,
     });
-    const preview = line.length > 90 ? `${line.slice(0, 90)}…` : line;
-    try {
-      await publishChatMessage(customerChannel(convo.customerId), created);
-    } catch (err) {
-      console.error("[admin chat] realtime publish failed:", err);
-    }
-    try {
-      await sendToCustomer(convo.customerId, {
-        title: "Bourbon & Oak replied",
-        body: preview,
-        url: "/account?chat=1",
-        tag: `customer-${convo.customerId}-chat`,
-      });
-    } catch (err) {
-      console.error("[admin chat] push failed:", err);
-    }
   }
 
   return NextResponse.json({ message: created });

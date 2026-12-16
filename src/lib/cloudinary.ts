@@ -220,14 +220,18 @@ export async function uploadChatImage(buffer: Buffer): Promise<UploadResult> {
  * `page: 1` because a long order runs to several pages and only the first is
  * wanted as the preview; the PDF link beside it carries the rest.
  */
-export async function uploadInvoiceImage(pdf: Buffer): Promise<UploadResult> {
+export async function uploadInvoiceImage(
+  pdf: Buffer,
+  /** Payment guides are drawn the same way and kept apart from receipts. */
+  folder = "bourbon/invoices",
+): Promise<UploadResult> {
   if (!process.env.CLOUDINARY_URL) {
     throw new Error("Cloudinary is not configured (missing CLOUDINARY_URL).");
   }
   const result = await new Promise<UploadApiResponse>((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: "bourbon/invoices",
+        folder,
         resource_type: "image",
         type: "authenticated",
         format: "jpg",

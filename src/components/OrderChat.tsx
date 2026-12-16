@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import InvoiceCard from "@/components/InvoiceCard";
 import ChatInstallCta from "@/components/ChatInstallCta";
+import PaymentCountdown from "@/components/chat/PaymentCountdown";
 import {
   ComposerBanner,
   FileCard,
@@ -52,6 +53,8 @@ export type ChatMessage = {
   /** The message this one answers. */
   replyTo?: ReplyRef | null;
   edited?: boolean;
+  /** A payment guide picture — a page of steps, shown large like an invoice. */
+  guide?: boolean;
 };
 
 /* Vercel turns away any request body over 4.5MB before the route runs, and
@@ -145,6 +148,9 @@ export default function OrderChat({
   /* Only ever set on the admin side; the customer is never told when we read
      their message. */
   const [peerReadAt, setPeerReadAt] = useState<string | null>(null);
+  /* When the buyer's payment details are due, in this device's clock. Only the
+     customer's own chat endpoint sends one, so the admin never sees it. */
+  const [countdownEnd, setCountdownEnd] = useState<number | null>(null);
   const lastTypingPingRef = useRef(0);
 
   const pingTyping = useCallback(() => {
@@ -191,11 +197,21 @@ export default function OrderChat({
         peerOnline?: boolean;
         /** When the other side last read the thread: drives our ticks. */
         peerReadAt?: string | null;
+        /** Just ordered, nobody has answered yet. */
+        countdown?: { orderNumber: string; remainingMs: number } | null;
       };
       setMessages(data.messages ?? []);
       setPeerTyping(Boolean(data.peerTyping));
       setPeerOnline(Boolean(data.peerOnline));
       setPeerReadAt(data.peerReadAt ?? null);
+      const cd = data.countdown;
+      if (cd) {
+        const end = Date.now() + cd.remainingMs;
+        // Re-synced every poll, but a second's network jitter is not a jump.
+        setCountdownEnd((prev) => (prev !== null && Math.abs(prev - end) < 2000 ? prev : end));
+      } else {
+        setCountdownEnd(null);
+      }
     } catch {
       /* a dropped poll is not worth surfacing; the next one covers it */
     } finally {
@@ -557,6 +573,8 @@ export default function OrderChat({
         </div>
       )}
 
+      {me === "VISITOR" && countdownEnd !== null && <PaymentCountdown endsAt={countdownEnd} />}
+
       {/* ---- Messages ---- */}
       <div
         ref={listRef}
@@ -618,7 +636,7 @@ export default function OrderChat({
                           /* An invoice is a page of text, not a snapshot: at
                              the 16rem cap a portrait A4 comes out ~180px wide
                              and nothing on it can be read. */
-                          className={`w-auto mb-1 ${m.invoice ? "max-h-96" : "max-h-64"}`}
+                          className={`w-auto mb-1 ${m.invoice || m.guide ? "max-h-96" : "max-h-64"}`}
                         />
                       </a>
                     )}
