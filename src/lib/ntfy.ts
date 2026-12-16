@@ -1,3 +1,5 @@
+import { after } from "next/server";
+
 /**
  * ntfy push notifications for the operator.
  *
@@ -117,7 +119,24 @@ function headerSafe(value: string): string {
     .trim();
 }
 
-/** Fire and forget. Use where the caller must not wait on, or fail for, ntfy. */
+/**
+ * Fire and forget, but never dropped. Use where the caller must not wait on,
+ * or fail for, ntfy.
+ *
+ * The send starts at once and the caller carries on, and `after` holds the
+ * function open until it finishes. A bare un-awaited promise is not enough on
+ * Vercel: the function can be frozen the moment the response goes out, and the
+ * alert then sits unsent until the next request wakes that instance — often
+ * the operator's own reply — or dies with it. Routes that happened to await
+ * something slow afterwards got away with it; the newsletter and the account
+ * chat, which return straight away, did not.
+ */
 export function notifyAsync(input: NtfyInput): void {
-  void notify(input);
+  const sending = notify(input);
+  try {
+    after(sending);
+  } catch {
+    /* Called outside a request (a script): there is no response to outlive,
+       and the process stays up for the open fetch on its own. */
+  }
 }

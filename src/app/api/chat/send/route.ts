@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendToAdmins } from "@/lib/push";
 import { notifyAsync } from "@/lib/ntfy";
@@ -64,20 +64,26 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  // Fire-and-forget the push so a slow notification never blocks the reply.
+  // Not awaited, so a slow notification never blocks the reply — but handed
+  // to `after`, so Vercel keeps the function alive until it is out instead of
+  // freezing it with the alert half-sent (see notifyAsync in lib/ntfy).
   // Sends ONLY to admin devices (isAdmin = true) — never to storefront subscribers.
   const preview = message.length > 120 ? `${message.slice(0, 117)}…` : message;
-  void sendToAdmins({
-    title: "New live-chat message",
-    body: preview,
-    url: `/admin/chat?c=${conversationId}`,
-    tag: `chat-${conversationId}`,
-  }).catch((err) => console.error("[chat] admin push failed:", err));
+  after(
+    sendToAdmins({
+      title: "New live-chat message",
+      body: preview,
+      url: `/admin/chat?c=${conversationId}`,
+      tag: `chat-${conversationId}`,
+    }).catch((err) => console.error("[chat] admin push failed:", err)),
+  );
 
-  // Email fallback — throttled, fire-and-forget.
+  // Email fallback — throttled, same treatment.
   if (shouldEmail) {
-    void notifyAdminByEmail(conversationId, message).catch((err) =>
-      console.error("[chat] admin email failed:", err),
+    after(
+      notifyAdminByEmail(conversationId, message).catch((err) =>
+        console.error("[chat] admin email failed:", err),
+      ),
     );
   }
 
