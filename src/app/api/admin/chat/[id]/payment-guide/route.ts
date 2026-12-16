@@ -7,7 +7,7 @@ import { notifyCustomerOfReply } from "@/lib/admin-reply-notify";
 import { renderPaymentGuidePdf } from "@/lib/payment-guide-pdf";
 import {
   PAYMENT_GUIDE_FILE_NAME,
-  guideLabel,
+  guideName,
   guideMessage,
   isGuideMethod,
   validateRecipient,
@@ -99,7 +99,7 @@ export async function POST(
   if (convo.customerId) {
     await notifyCustomerOfReply(convo.customerId, created, {
       title: "Bourbon & Oak sent payment steps",
-      body: `How to pay with ${guideLabel(method)} — step by step.`,
+      body: `How to pay with ${guideName(method)}, in 4 steps.`,
     });
   }
 

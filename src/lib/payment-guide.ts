@@ -58,63 +58,64 @@ export function validateRecipient(
   };
 }
 
-/** "our email pay@x.com or our phone number (202) 555-0147" */
-function recipientWords(r: GuideRecipient, phoneNoun = "phone number"): string {
-  const parts = [
-    r.email ? `our email ${r.email}` : null,
-    r.phone ? `our ${phoneNoun} ${r.phone}` : null,
-  ].filter(Boolean);
-  return parts.join(" or ");
+/** The address block, said once at the top so the steps can stay short. */
+function sendToLines(r: GuideRecipient): string[] {
+  if (r.email && r.phone) return [`Send to: ${r.email}`, `or ${r.phone}`];
+  return [`Send to: ${r.email ?? r.phone}`];
 }
 
-/** The written steps. The pictures follow the same order. */
+/** "the email or number above" — whichever the operator gave. */
+function above(r: GuideRecipient): string {
+  if (r.email && r.phone) return "the email or number above";
+  return r.email ? "the email above" : "the number above";
+}
+
+/** Short name for the message and the picture's title. */
+export function guideName(method: GuideMethod): string {
+  return method === "apple-pay" ? "Apple Pay" : guideLabel(method);
+}
+
+/**
+ * Four short steps — one per picture, in the same order. Kept short on
+ * purpose: a customer skims a long list and gives up, and the picture
+ * already shows where each button is.
+ */
 export function guideSteps(method: GuideMethod, r: GuideRecipient): string[] {
   switch (method) {
     case "apple-pay":
       return [
-        "Open the Messages app on your iPhone.",
-        "Tap the new message icon in the top-right corner.",
-        `In the To: field, enter ${recipientWords(r)}.`,
-        "Select the matching recipient from the suggestions.",
-        "Tap the + icon beside the message field.",
-        "Select Apple Cash.",
-        "Enter your order total as the amount.",
-        "Tap Send and confirm with Face ID.",
+        "Open Messages and tap the new message icon.",
+        `In To:, enter ${above(r)}.`,
+        "Tap + and choose Apple Cash.",
+        "Enter your order total and tap Send.",
       ];
     case "chime":
       return [
-        "Open the Chime app.",
-        "Select Pay Anyone.",
-        "Choose the option to add a new recipient.",
-        `Enter ${recipientWords(r)}.`,
-        "Select the recipient.",
-        "Enter your order total as the amount.",
-        "Review the payment details.",
-        "Tap Pay to confirm.",
+        "Open Chime and tap Pay Anyone.",
+        "Tap Add a new recipient.",
+        `Enter ${above(r)}.`,
+        "Enter your order total and tap Pay.",
       ];
     case "zelle":
       return [
-        "Open your bank's mobile app.",
-        "Select Zelle under Payments.",
-        "Tap Send Money.",
-        "Select Add a new recipient.",
-        `Enter ${recipientWords(r, "U.S. phone number")}.`,
-        "Confirm the recipient's name.",
-        "Enter your order total as the amount.",
-        "Review the details and tap Send.",
+        "In your bank app, open Zelle.",
+        "Tap Send Money, then Add a new recipient.",
+        `Enter ${above(r)}.`,
+        "Enter your order total and tap Send.",
       ];
   }
 }
 
-/** The chat message itself: a title, the numbered steps, and what to do after. */
+/** The chat message itself: who to pay, four steps, one line after. */
 export function guideMessage(method: GuideMethod, r: GuideRecipient): string {
-  const steps = guideSteps(method, r).map((s, i) => `${i + 1}. ${s}`);
   return [
-    `How to pay with ${guideLabel(method)}`,
+    `How to pay with ${guideName(method)}`,
     "",
-    ...steps,
+    ...sendToLines(r),
     "",
-    "Check the recipient before you confirm. Once it's sent, reply here with a screenshot of the confirmation and we'll get your order moving.",
+    ...guideSteps(method, r).map((step, i) => `${i + 1}. ${step}`),
+    "",
+    "Once it's done, send us a screenshot here.",
   ].join("\n");
 }
 

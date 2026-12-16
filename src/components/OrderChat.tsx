@@ -573,8 +573,6 @@ export default function OrderChat({
         </div>
       )}
 
-      {me === "VISITOR" && countdownEnd !== null && <PaymentCountdown endsAt={countdownEnd} />}
-
       {/* ---- Messages ---- */}
       <div
         ref={listRef}
@@ -702,6 +700,9 @@ export default function OrderChat({
             only — the operator has no use for it. */}
         {me === "VISITOR" && loaded && showInstallCta && <ChatInstallCta />}
       </div>
+
+      {/* Right above the composer, where a buyer's eyes already are. */}
+      {me === "VISITOR" && countdownEnd !== null && <PaymentCountdown endsAt={countdownEnd} />}
 
       {error && (
         <p className="shrink-0 text-red-600 text-xs px-3 py-2 bg-red-50 border-t border-red-200" role="alert">

@@ -12,7 +12,7 @@ import {
   renderToBuffer,
 } from "@react-pdf/renderer";
 import { registerFonts } from "@/lib/invoice-pdf";
-import { guideLabel, type GuideMethod, type GuideRecipient } from "@/lib/payment-guide";
+import { guideName, guideSteps, type GuideMethod, type GuideRecipient } from "@/lib/payment-guide";
 
 /**
  * The picture that goes with a payment guide: four drawn phone screens, with
@@ -70,24 +70,23 @@ const s = StyleSheet.create({
   cell: { width: 250, alignItems: "center", marginBottom: 14 },
   stepRow: { flexDirection: "row", alignItems: "flex-start", marginTop: 8, width: 236 },
   badge: {
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
     backgroundColor: GOLD,
-    color: "#FFFFFF",
-    fontSize: 7,
-    fontWeight: 700,
-    borderRadius: 7,
-    paddingVertical: 2.5,
-    paddingHorizontal: 6,
+    alignItems: "center",
+    justifyContent: "center",
     marginRight: 7,
-    marginTop: 1,
   },
-  caption: { fontSize: 9.5, color: STONE, lineHeight: 1.35, flex: 1 },
+  badgeText: { color: "#FFFFFF", fontSize: 9, fontWeight: 700 },
+  caption: { fontSize: 10.5, color: DEEP, lineHeight: 1.35, flex: 1, paddingTop: 1.5 },
   footer: {
     borderTopWidth: 1,
     borderTopColor: LINE,
     paddingTop: 9,
-    fontSize: 8.5,
+    fontSize: 10,
     color: STONE,
-    lineHeight: 1.4,
+    textAlign: "center",
   },
 });
 
@@ -279,19 +278,14 @@ function FaceIdIcon() {
 
 /* ---- The four screens per method ---------------------------------------- */
 
-type Frame = { steps: string; caption: string; screen: ReactNode };
-
-function addressWords(r: GuideRecipient): string {
-  if (r.email && r.phone) return `${r.email} or ${r.phone}`;
-  return (r.email ?? r.phone)!;
-}
+/* One drawn screen per step. The words under each come from guideSteps, so
+   the picture and the chat text cannot say different things. */
+type Frame = { screen: ReactNode };
 
 function applePayFrames(r: GuideRecipient): Frame[] {
   const to = (r.email ?? r.phone)!;
   return [
     {
-      steps: "Steps 1–2",
-      caption: "Open Messages and tap the new message icon at the top right.",
       screen: (
         <Phone>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -311,8 +305,6 @@ function applePayFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 3–4",
-      caption: `In To:, type ${addressWords(r)}, then pick it from the suggestions.`,
       screen: (
         <Phone>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -335,8 +327,6 @@ function applePayFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 5–6",
-      caption: "Tap the + beside the message field and choose Apple Cash.",
       screen: (
         <Phone>
           <View style={{ alignItems: "center" }}>
@@ -376,8 +366,6 @@ function applePayFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 7–8",
-      caption: "Enter your order total, tap Send and confirm with Face ID.",
       screen: (
         <Phone>
           <View style={{ alignItems: "center" }}>
@@ -410,8 +398,6 @@ function chimeFrames(r: GuideRecipient): Frame[] {
   const to = (r.email ?? r.phone)!;
   return [
     {
-      steps: "Steps 1–2",
-      caption: "Open the Chime app and select Pay Anyone.",
       screen: (
         <Phone>
           <ScreenTitle big>Home</ScreenTitle>
@@ -438,8 +424,6 @@ function chimeFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Step 3",
-      caption: "Choose the option to add a new recipient.",
       screen: (
         <Phone>
           <ScreenTitle big>Pay Anyone</ScreenTitle>
@@ -460,8 +444,6 @@ function chimeFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 4–5",
-      caption: `Enter ${addressWords(r)}, then select the recipient.`,
       screen: (
         <Phone>
           <ScreenTitle>New recipient</ScreenTitle>
@@ -480,8 +462,6 @@ function chimeFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 6–8",
-      caption: "Enter your order total, review the details and tap Pay.",
       screen: (
         <Phone>
           <ScreenTitle>Pay</ScreenTitle>
@@ -505,8 +485,6 @@ function zelleFrames(r: GuideRecipient): Frame[] {
   const PURPLE = "#6D28D9";
   return [
     {
-      steps: "Steps 1–2",
-      caption: "Open your bank's app and select Zelle under Payments.",
       screen: (
         <Phone>
           <ScreenTitle big>Payments</ScreenTitle>
@@ -532,8 +510,6 @@ function zelleFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 3–4",
-      caption: "Tap Send Money, then Add a new recipient.",
       screen: (
         <Phone>
           <ScreenTitle big>Zelle</ScreenTitle>
@@ -558,8 +534,6 @@ function zelleFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 5–6",
-      caption: `Enter ${addressWords(r)} and confirm the recipient's name.`,
       screen: (
         <Phone>
           <ScreenTitle>Add recipient</ScreenTitle>
@@ -579,8 +553,6 @@ function zelleFrames(r: GuideRecipient): Frame[] {
       ),
     },
     {
-      steps: "Steps 7–8",
-      caption: "Enter your order total, review the details and tap Send.",
       screen: (
         <Phone>
           <ScreenTitle>Send</ScreenTitle>
@@ -612,8 +584,9 @@ function framesFor(method: GuideMethod, r: GuideRecipient): Frame[] {
 
 function GuideDoc({ method, recipient }: { method: GuideMethod; recipient: GuideRecipient }) {
   const frames = framesFor(method, recipient);
+  const steps = guideSteps(method, recipient);
   return (
-    <Document title={`How to pay with ${guideLabel(method)}`} author="Bourbon & Oak">
+    <Document title={`How to pay with ${guideName(method)}`} author="Bourbon & Oak">
       {/* One recipient line instead of three: trim the page to match. */}
       <Page
         size={[PAGE_W, recipient.email && recipient.phone ? PAGE_H : PAGE_H - 26]}
@@ -623,7 +596,7 @@ function GuideDoc({ method, recipient }: { method: GuideMethod; recipient: Guide
           <Text style={s.brand}>BOURBON &amp; OAK</Text>
           <Text style={s.brandRight}>Payment guide</Text>
         </View>
-        <Text style={s.title}>How to pay with {guideLabel(method)}</Text>
+        <Text style={s.title}>How to pay with {guideName(method)}</Text>
 
         <View style={s.sendTo}>
           <Text style={s.sendToLabel}>Send to</Text>
@@ -635,12 +608,14 @@ function GuideDoc({ method, recipient }: { method: GuideMethod; recipient: Guide
         </View>
 
         <View style={s.grid}>
-          {frames.map((f) => (
-            <View key={f.steps} style={s.cell}>
+          {frames.map((f, i) => (
+            <View key={i} style={s.cell}>
               {f.screen}
               <View style={s.stepRow}>
-                <Text style={s.badge}>{f.steps.toUpperCase()}</Text>
-                <Text style={s.caption}>{f.caption}</Text>
+                <View style={s.badge}>
+                  <Text style={s.badgeText}>{i + 1}</Text>
+                </View>
+                <Text style={s.caption}>{steps[i]}</Text>
               </View>
             </View>
           ))}
@@ -648,8 +623,7 @@ function GuideDoc({ method, recipient }: { method: GuideMethod; recipient: Guide
 
         <View style={{ flex: 1 }} />
         <Text style={s.footer}>
-          Check the recipient before you confirm. Once it&apos;s sent, reply in the chat with a
-          screenshot of the confirmation and we&apos;ll get your order moving.
+          Once it&apos;s done, send us a screenshot in the chat.
         </Text>
       </Page>
     </Document>
