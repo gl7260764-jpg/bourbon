@@ -16,6 +16,7 @@ import {
   peekUnreadCount,
   publishUnreadCount,
 } from "@/lib/unread-signal";
+import { usePhoneFullScreen } from "@/lib/use-phone-full-screen";
 
 export interface AccountOrder {
   orderNumber: string;
@@ -219,22 +220,9 @@ export default function AccountClient({
     return () => setDashboardChatOpen(false);
   }, [tab]);
 
-  /* Below md the messages tab is a full-screen chat, as in a messaging app.
-     The page underneath must not scroll while it is up, or a drag on the
-     header moves the account page behind it. */
-  useEffect(() => {
-    if (tab !== "messages") return;
-    const phone = window.matchMedia("(max-width: 767px)");
-    const apply = () => {
-      document.body.style.overflow = phone.matches ? "hidden" : "";
-    };
-    apply();
-    phone.addEventListener("change", apply);
-    return () => {
-      phone.removeEventListener("change", apply);
-      document.body.style.overflow = "";
-    };
-  }, [tab]);
+  /* Below md the messages tab is a full-screen chat, as in a messaging app:
+     the page underneath locked, and the chat kept above the keyboard. */
+  usePhoneFullScreen(tab === "messages", 768);
 
   function openChat(orderNumber?: string) {
     setChatAbout(orderNumber ?? null);
@@ -429,7 +417,7 @@ export default function AccountClient({
           <section
             ref={chatRef}
             aria-label="Messages"
-            className="mb-12 scroll-mt-28 max-md:fixed max-md:inset-0 max-md:z-[85] max-md:mb-0 max-md:flex max-md:flex-col max-md:bg-white"
+            className="mb-12 scroll-mt-28 max-md:fixed max-md:inset-x-0 max-md:top-[var(--vv-top,0px)] max-md:h-[var(--vv-height,100dvh)] max-md:z-[85] max-md:mb-0 max-md:flex max-md:flex-col max-md:bg-white"
           >
             <div className="md:hidden shrink-0 bg-bourbon-deep pt-[env(safe-area-inset-top)]">
               <div className="flex items-center gap-2 h-14 pl-1 pr-4">

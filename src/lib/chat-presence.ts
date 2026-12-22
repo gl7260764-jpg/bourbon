@@ -23,8 +23,16 @@ export function isFresh(at: Date | null | undefined, windowMs: number): boolean 
   return Boolean(at && Date.now() - at.getTime() < windowMs);
 }
 
-/** Called from the admin inbox while it is open. */
+/* "Online" is a stamp read against a 90s window, so re-stamping it on every
+   few-second poll only rewrote the same row: one Setting row had taken 57,000
+   updates and the customer sessions 15,000, all churn on a size-capped
+   database. A stamp at most every 30s keeps "online" just as accurate. */
+const PRESENCE_RESTAMP_MS = 30_000;
+
+/** Called from the admin pages while one is open. */
 export async function touchAdminPresence(): Promise<void> {
+  const last = Number(await getSetting(ADMIN_SEEN_KEY, "0"));
+  if (Number.isFinite(last) && Date.now() - last < PRESENCE_RESTAMP_MS) return;
   await setSetting(ADMIN_SEEN_KEY, String(Date.now()));
 }
 
@@ -65,12 +73,23 @@ export async function clearTyping(
     });
 }
 
-/** The customer opened the thread. Only the operator is ever shown this. */
+/**
+ * The customer opened the thread. Only the operator is ever shown this.
+ *
+ * Runs on every poll of an open chat, so it writes only when there is
+ * something new to have read: a badge to clear, or a message since the last
+ * stamp. Otherwise the stamp already covers every message in the thread, and
+ * rewriting it every few seconds was most of the Conversation table's 63,000
+ * updates.
+ */
 export async function markCustomerRead(conversationId: string): Promise<void> {
-  await prisma.conversation.update({
-    where: { id: conversationId },
-    data: { customerLastReadAt: new Date(), customerUnread: 0 },
-  });
+  await prisma.$executeRaw`
+    UPDATE "Conversation"
+    SET "customerLastReadAt" = ${new Date()}, "customerUnread" = 0
+    WHERE "id" = ${conversationId}
+      AND ("customerUnread" > 0
+        OR "customerLastReadAt" IS NULL
+        OR "customerLastReadAt" < "lastMessageAt")`;
 }
 
 /**
@@ -83,11 +102,15 @@ export async function markCustomerRead(conversationId: string): Promise<void> {
  */
 export const CUSTOMER_ONLINE_WINDOW_MS = 90_000;
 
-/** Bump every live session for this customer. Cheap: one indexed update. */
+/** Bump every live session for this customer, at most every 30s. */
 export async function touchCustomerPresence(customerId: string): Promise<void> {
   await prisma.customerSession
     .updateMany({
-      where: { customerId, expiresAt: { gt: new Date() } },
+      where: {
+        customerId,
+        expiresAt: { gt: new Date() },
+        lastUsedAt: { lt: new Date(Date.now() - PRESENCE_RESTAMP_MS) },
+      },
       data: { lastUsedAt: new Date() },
     })
     .catch(() => {

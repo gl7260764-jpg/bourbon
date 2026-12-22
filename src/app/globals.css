@@ -67,6 +67,21 @@ textarea,
   caret-color: #CA8A04;
 }
 
+/* iPhone Safari zooms the whole page in when a field with text under 16px is
+   focused, and stays zoomed after — the page then reads as overlapping and
+   unresponsive. Most fields here are 12–14px, so on touch screens they all
+   get 16px. Unlayered on purpose: it outranks Tailwind's text-sm/text-xs
+   utilities without !important. Fields set deliberately larger keep theirs. */
+@media (pointer: coarse) {
+  :is(
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+      textarea,
+      select
+    ):not(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) {
+    font-size: 16px;
+  }
+}
+
 :focus-visible {
   outline: 2px solid #CA8A04;
   outline-offset: 2px;

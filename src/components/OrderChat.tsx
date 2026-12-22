@@ -713,7 +713,7 @@ export default function OrderChat({
       {/* ---- Composer ---- */}
       <div
         className={`shrink-0 border-t border-bourbon-deep/10 bg-white p-2 ${
-          mobileFullScreen ? "max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))]" : ""
+          mobileFullScreen ? "max-md:pb-[max(0.5rem,var(--kb-safe-bottom,env(safe-area-inset-bottom)))]" : ""
         }`}
       >
         {!recording && replyTo && (

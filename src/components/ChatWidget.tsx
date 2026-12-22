@@ -42,6 +42,7 @@ import {
 } from "@/lib/chat-inbox";
 import { useUnreadTitle } from "@/lib/use-unread-title";
 import { useCart } from "./CartContext";
+import { usePhoneFullScreen } from "@/lib/use-phone-full-screen";
 
 /** One per third of the halo cycle, so the waves are evenly spaced. */
 const HALO_WAVES = [0, 1, 2];
@@ -490,20 +491,8 @@ export default function ChatWidget() {
     };
   }, [applyAccount, checkInbox]);
 
-  // Full screen on a phone, so the page behind must not scroll under it.
-  useEffect(() => {
-    if (!open) return;
-    const phone = window.matchMedia("(max-width: 639px)");
-    const apply = () => {
-      document.body.style.overflow = phone.matches ? "hidden" : "";
-    };
-    apply();
-    phone.addEventListener("change", apply);
-    return () => {
-      phone.removeEventListener("change", apply);
-      document.body.style.overflow = "";
-    };
-  }, [open]);
+  // Full screen on a phone: page locked, panel kept above the keyboard.
+  usePhoneFullScreen(open, 640);
 
   // Keep the latest message in view (also while the greeting types itself out).
   useEffect(() => {
@@ -992,7 +981,7 @@ export default function ChatWidget() {
              From sm up it is a card that opens on the side the bubble was
              left on, so it does not fly across the screen from the control
              that summoned it, and sits above the cart bar. */
-          className={`fixed z-[90] flex flex-col overflow-hidden bg-bourbon-dark max-sm:inset-0 sm:bottom-[calc(1.25rem+var(--cart-bar-h,0px))] sm:h-[min(34rem,calc(100vh-2.5rem-var(--cart-bar-h,0px)))] sm:w-[min(24rem,calc(100vw-2.5rem))] sm:rounded-xl sm:border sm:border-bourbon-gold/30 sm:shadow-2xl sm:shadow-black/40 ${
+          className={`fixed z-[90] flex flex-col overflow-hidden bg-bourbon-dark max-sm:inset-x-0 max-sm:top-[var(--vv-top,0px)] max-sm:h-[var(--vv-height,100dvh)] sm:bottom-[calc(1.25rem+var(--cart-bar-h,0px))] sm:h-[min(34rem,calc(100vh-2.5rem-var(--cart-bar-h,0px)))] sm:w-[min(24rem,calc(100vw-2.5rem))] sm:rounded-xl sm:border sm:border-bourbon-gold/30 sm:shadow-2xl sm:shadow-black/40 ${
             side === "left" ? "sm:left-5" : "sm:right-5"
           }`}
         >
@@ -1126,7 +1115,7 @@ export default function ChatWidget() {
           </div>
 
           {/* Composer */}
-          <div className="shrink-0 border-t border-bourbon-gold/15 bg-bourbon-dark p-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="shrink-0 border-t border-bourbon-gold/15 bg-bourbon-dark p-3 max-sm:pb-[max(0.75rem,var(--kb-safe-bottom,env(safe-area-inset-bottom)))]">
             {/* Both fields visible at once until an address is captured: the
                 old version swapped the composer out for the email field, so
                 the message you were mid-way through typing vanished behind a

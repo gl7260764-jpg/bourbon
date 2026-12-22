@@ -91,8 +91,9 @@ export async function GET(
      put a new customer message on the operator's open screen — that is them
      reading it, and it is what turns the customer's ticks blue. */
   if (!after || rows.some((r) => r.sender === "VISITOR")) {
-    await prisma.conversation.update({
-      where: { id },
+    // Only when there is a badge to clear: a no-op write is still a write.
+    await prisma.conversation.updateMany({
+      where: { id, adminUnread: { gt: 0 } },
       data: { adminUnread: 0 },
     });
   }

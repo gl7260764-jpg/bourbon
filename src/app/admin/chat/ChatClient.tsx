@@ -30,6 +30,7 @@ import {
 } from "@/components/chat/MessageActions";
 import { CHAT_DOCUMENT_ACCEPT, documentTypeFor, MAX_CHAT_DOCUMENT_BYTES } from "@/lib/chat-files";
 import { ADMIN_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
+import { usePhoneFullScreen } from "@/lib/use-phone-full-screen";
 
 const LIST_POLL_MS = 4000;
 const THREAD_POLL_MS = 3000;
@@ -146,21 +147,9 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
     router.push("/admin/chat", { scroll: false });
   };
 
-  /* Below lg an open thread is the whole screen, so the page behind it must
-     not scroll when a drag lands on the header or the composer. */
-  useEffect(() => {
-    if (!activeId) return;
-    const phone = window.matchMedia("(max-width: 1023px)");
-    const apply = () => {
-      document.body.style.overflow = phone.matches ? "hidden" : "";
-    };
-    apply();
-    phone.addEventListener("change", apply);
-    return () => {
-      phone.removeEventListener("change", apply);
-      document.body.style.overflow = "";
-    };
-  }, [activeId]);
+  /* Below lg an open thread is the whole screen: the page behind it locked,
+     and the thread kept above the keyboard. */
+  usePhoneFullScreen(Boolean(activeId), 1024);
 
   const enableNotifications = async () => {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !vapidPublicKey) {
@@ -356,7 +345,7 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
         <section
           className={`flex-col overflow-hidden rounded-xl border border-bourbon-deep/10 bg-white ${
             activeId
-              ? "flex max-lg:fixed max-lg:inset-0 max-lg:z-[60] max-lg:rounded-none max-lg:border-0"
+              ? "flex max-lg:fixed max-lg:inset-x-0 max-lg:top-[var(--vv-top,0px)] max-lg:h-[var(--vv-height,100dvh)] max-lg:z-[60] max-lg:rounded-none max-lg:border-0"
               : "hidden lg:flex"
           }`}
         >
@@ -1253,7 +1242,7 @@ function Thread({
         ))}
       </div>
 
-      <div className="shrink-0 border-t border-bourbon-deep/10 p-3 max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="shrink-0 border-t border-bourbon-deep/10 p-3 max-lg:pb-[max(0.75rem,var(--kb-safe-bottom,env(safe-area-inset-bottom)))]">
         {uploadError && (
           <p className="mb-2 text-xs text-red-600" role="alert">
             {uploadError}
@@ -1422,6 +1411,10 @@ function EmailComposer({
   const panelRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const canSend = Boolean(body.trim()) && !sending;
+  /* Full screen below sm, and the keyboard opens at once (the body field
+     takes focus): size to what is visible above it, or Safari slides the
+     top bar — and Send with it — off the screen. */
+  usePhoneFullScreen(true, 640);
 
   /* The words are what there is to write, so the cursor starts there — at
      the end, when a kept draft is reopened. The page behind holds still. */
@@ -1487,7 +1480,7 @@ function EmailComposer({
         aria-labelledby="chat-email-title"
         aria-busy={sending}
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[100dvh] w-full flex-col bg-white sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:rounded-xl sm:shadow-2xl"
+        className="flex h-[var(--vv-height,100dvh)] mt-[var(--vv-top,0px)] w-full flex-col bg-white sm:mt-0 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-lg sm:rounded-xl sm:shadow-2xl"
       >
         <div className="flex shrink-0 items-center gap-2 border-b border-bourbon-deep/10 px-3 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4 sm:pt-3">
           <button

@@ -11,6 +11,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  /* Android Chrome: the keyboard shrinks the page instead of covering it,
+     so full-screen chats keep their composer in view. iPhone ignores this;
+     usePhoneFullScreen handles it there. */
+  interactiveWidget: "resizes-content",
   themeColor: "#1C1917",
 };
 
