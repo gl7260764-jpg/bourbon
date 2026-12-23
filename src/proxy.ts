@@ -3,7 +3,7 @@ import {
   ADMIN_COOKIE,
   expectedTokenForCurrentPassword,
 } from "@/lib/admin-auth";
-import { blockGateDiagnostic, blockedResponse, isAdminRequest, isRequestBlocked } from "@/lib/block-gate";
+import { blockedResponse, isAdminRequest, isRequestBlocked } from "@/lib/block-gate";
 
 /**
  * Two jobs, split by path:
@@ -16,11 +16,6 @@ import { blockGateDiagnostic, blockedResponse, isAdminRequest, isRequestBlocked 
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (isAdminPath(pathname)) return adminGate(req);
-  // An in-app navigation or prefetch comes from a page that already passed
-  // the gate on its full load, so it is let through without a lookup.
-  if (req.headers.has("rsc") || req.headers.has("next-router-prefetch")) {
-    return NextResponse.next();
-  }
   return storefrontGate(req);
 }
 
@@ -77,12 +72,7 @@ async function storefrontGate(req: NextRequest) {
   if (ALWAYS_OPEN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return NextResponse.next();
   }
-  if (!(await isRequestBlocked(req))) {
-    // TEMP diagnostic (remove after checking blocking on Vercel).
-    const res = NextResponse.next();
-    res.headers.set("x-block-gate", blockGateDiagnostic());
-    return res;
-  }
+  if (!(await isRequestBlocked(req))) return NextResponse.next();
   // Checked only after a match, so the hash is not computed for every page.
   if (await isAdminRequest(req)) return NextResponse.next();
   return blockedResponse(req);
