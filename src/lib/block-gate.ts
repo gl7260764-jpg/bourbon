@@ -45,6 +45,11 @@ const EMPTY: BlockSet = { visitorIds: new Set(), ips: new Set(), sessionTokens: 
 let current: BlockSet = EMPTY;
 let loadedAt = 0;
 let inflight: Promise<void> | null = null;
+// TEMP diagnostic (remove after checking blocking on Vercel).
+let lastError: string | null = null;
+export function blockGateDiagnostic(): string {
+  return lastError ? `error:${lastError}` : `ok:${current.visitorIds.size}/${current.ips.size}/${loadedAt ? "loaded" : "never"}`;
+}
 
 async function load(): Promise<void> {
   try {
@@ -58,6 +63,7 @@ async function load(): Promise<void> {
           select: { token: true },
         })
       : [];
+    lastError = null;
     current = {
       visitorIds: new Set(blocks.flatMap((b) => b.visitorIds)),
       ips: new Set(blocks.flatMap((b) => b.ips)),
@@ -66,6 +72,8 @@ async function load(): Promise<void> {
   } catch (err) {
     // Fail open, and keep whatever was last read.
     console.error("[block-gate] could not read the block list:", err);
+    const e = err as { name?: string; code?: string; errorCode?: string; message?: string };
+    lastError = `${e?.name ?? "Error"}:${e?.code ?? e?.errorCode ?? ""}:${String(e?.message ?? "").replace(/[^\w .:-]/g, "").slice(0, 120)}`;
   } finally {
     // Stamped even on failure, so a database outage is retried every
     // REFRESH_MS rather than on every request.

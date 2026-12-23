@@ -3,7 +3,7 @@ import {
   ADMIN_COOKIE,
   expectedTokenForCurrentPassword,
 } from "@/lib/admin-auth";
-import { blockedResponse, isAdminRequest, isRequestBlocked } from "@/lib/block-gate";
+import { blockGateDiagnostic, blockedResponse, isAdminRequest, isRequestBlocked } from "@/lib/block-gate";
 
 /**
  * Two jobs, split by path:
@@ -77,7 +77,12 @@ async function storefrontGate(req: NextRequest) {
   if (ALWAYS_OPEN.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return NextResponse.next();
   }
-  if (!(await isRequestBlocked(req))) return NextResponse.next();
+  if (!(await isRequestBlocked(req))) {
+    // TEMP diagnostic (remove after checking blocking on Vercel).
+    const res = NextResponse.next();
+    res.headers.set("x-block-gate", blockGateDiagnostic());
+    return res;
+  }
   // Checked only after a match, so the hash is not computed for every page.
   if (await isAdminRequest(req)) return NextResponse.next();
   return blockedResponse(req);
