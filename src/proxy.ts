@@ -16,6 +16,11 @@ import { blockedResponse, isAdminRequest, isRequestBlocked } from "@/lib/block-g
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (isAdminPath(pathname)) return adminGate(req);
+  // An in-app navigation or prefetch comes from a page that already passed
+  // the gate on its full load, so it is let through without a lookup.
+  if (req.headers.has("rsc") || req.headers.has("next-router-prefetch")) {
+    return NextResponse.next();
+  }
   return storefrontGate(req);
 }
 
@@ -84,22 +89,15 @@ export const config = {
        included: an RSC fetch of an admin page is admin data too. */
     "/admin/:path*",
     "/api/admin/:path*",
-    /* The block gate runs on full page loads only. Each run is a function
-       invocation, and running it on every API call, prefetch and in-app
-       navigation (the old matcher) was a large share of the Hobby plan's
-       CPU allowance. A blocked visitor is still stopped at the first page
-       they load; anything they could send from an open tab (chat, sign-in,
+    /* The block gate runs on page requests only, not on /api: each run is a
+       billed function invocation, and running it on every API call (the old
+       matcher) was a large share of the Hobby plan's CPU allowance. Anything
+       a blocked visitor could send from an open tab (chat, sign-in,
        checkout, newsletter) checks the block list itself, through
-       refuseIfBlocked / refuseIfBlockedNow in src/lib/blocking.ts. `missing`
-       means every listed header must be absent: in-app navigations carry
-       `rsc`, prefetches carry both. */
-    {
-      source:
-        "/((?!api/|admin(?:/|$)|_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|css|js|map|txt|xml|webmanifest|woff2?|ttf|mp3|mp4|webm|pdf)$).*)",
-      missing: [
-        { type: "header", key: "rsc" },
-        { type: "header", key: "next-router-prefetch" },
-      ],
-    },
+       refuseIfBlocked / refuseIfBlockedNow in src/lib/blocking.ts.
+       In-app navigations and prefetches are skipped inside proxy(), not
+       here: a `missing` header condition in this matcher never matched on
+       Vercel (it worked under `next start`), which let blocked visitors in. */
+    "/((?!api/|_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|css|js|map|txt|xml|webmanifest|woff2?|ttf|mp3|mp4|webm|pdf)$).*)",
   ],
 };

@@ -88,10 +88,13 @@ storefront chat thread or on a subscriber row, undone there or at
 available to a website.
 
 - `src/proxy.ts` (was `middleware.ts`, now on Node so it can read the DB)
-  checks **full page loads only** through `src/lib/block-gate.ts`: not
-  `/api/*`, not in-app navigations or prefetches (`rsc` /
-  `next-router-prefetch` headers). Each proxy run is a billed function
-  invocation; on every request it was a large part of the Hobby CPU overage.
+  checks **full page loads only** through `src/lib/block-gate.ts`: the
+  matcher leaves out `/api/*`, and `proxy()` lets in-app navigations and
+  prefetches (`rsc` / `next-router-prefetch` headers) straight through. Do
+  not move that header check into the matcher as `missing`: it worked under
+  `next start` but never matched on Vercel, and blocked visitors got in.
+  Each proxy run is a billed function invocation; on every request it was a
+  large part of the Hobby CPU overage.
   The admin password gate still runs on every `/admin` and `/api/admin`
   request. The list is
   cached for **30 minutes** and the gate **fails open**: a DB error must never
