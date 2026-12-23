@@ -7,6 +7,8 @@ import { logout } from "./login/actions";
 import type { AdminBadgeCounts } from "@/lib/admin-badges";
 import { ADMIN_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
 import { usePhoneFullScreen } from "@/lib/use-phone-full-screen";
+import { useCoalesced, useRealtime } from "@/lib/use-realtime";
+import { ADMIN_CHANNEL } from "@/lib/realtime-channels";
 
 /* Grouped under small headings so seventeen rows scan as six short lists.
    The order is the order the rail always had; only the headings are new. */
@@ -155,7 +157,12 @@ const BADGE_BY_HREF: Record<string, keyof AdminBadgeCounts> = {
   "/admin/chat": "storefrontChat",
 };
 
+/* Live, a new message is announced on the admin channel and the counts are
+   fetched at once, so the timer is only the operator's "online" heartbeat:
+   inside ADMIN_ONLINE_WINDOW_MS (90s) twice over. Without Pusher, the old
+   10s pace is what keeps a badge current. */
 const BADGE_POLL_MS = 10_000;
+const LIVE_BADGE_POLL_MS = 45_000;
 
 /* The rail is a sidebar from lg up; below it, a full-screen menu. */
 const SIDEBAR_FROM_PX = 1024;
@@ -181,6 +188,9 @@ export default function AdminSidebar() {
      than three numbers are worth. The same request stamps operator presence,
      so "online" tracks the whole panel rather than one open thread. */
   const [counts, setCounts] = useState<AdminBadgeCounts>(EMPTY_COUNTS);
+  const loadRef = useRef<(() => void) | null>(null);
+  const onAnnounced = useCoalesced(() => loadRef.current?.(), 400);
+  const live = useRealtime([ADMIN_CHANNEL], onAnnounced);
 
   // The open menu covers the page: the page must not scroll under a drag.
   usePhoneFullScreen(mobileOpen, SIDEBAR_FROM_PX);
@@ -215,16 +225,18 @@ export default function AdminSidebar() {
       }
     };
     load();
-    const timer = window.setInterval(load, BADGE_POLL_MS);
+    loadRef.current = () => void load();
+    const timer = window.setInterval(load, live ? LIVE_BADGE_POLL_MS : BADGE_POLL_MS);
     // Returning to the tab is exactly when a stale count is most obvious.
     const stopReturn = onReturn(load, ADMIN_IDLE_MS);
     return () => {
       cancelled = true;
+      loadRef.current = null;
       window.clearInterval(timer);
       stopReturn();
     };
     // Re-read on navigation: opening an inbox clears its badge server-side.
-  }, [pathname]);
+  }, [pathname, live]);
 
   const isActive = (href: string) => {
     if (href === "/admin") return pathname === "/admin";

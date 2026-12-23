@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { useTransition } from "react";
+import { useSearchParams } from "next/navigation";
 
 const SORT_OPTIONS = [
   { value: "featured", label: "Featured" },
@@ -11,22 +10,16 @@ const SORT_OPTIONS = [
   { value: "rating-desc", label: "Top Rated" },
 ] as const;
 
-export default function ShopFilters({ currentSort }: { currentSort: string }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const [, startTransition] = useTransition();
+export type ShopSort = (typeof SORT_OPTIONS)[number]["value"];
+export const SORT_VALUES: readonly string[] = SORT_OPTIONS.map((o) => o.value);
 
-  const handleSort = (value: string) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (value === "featured") params.delete("sort");
-    else params.set("sort", value);
-    const qs = params.toString();
-    startTransition(() => {
-      router.push(qs ? `${pathname}?${qs}` : pathname);
-    });
-  };
-
+function SortSelect({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange?: (value: string) => void;
+}) {
   return (
     <div className="flex items-center gap-3">
       <label
@@ -37,8 +30,9 @@ export default function ShopFilters({ currentSort }: { currentSort: string }) {
       </label>
       <select
         id="sort"
-        value={currentSort}
-        onChange={(e) => handleSort(e.target.value)}
+        value={value}
+        onChange={(e) => onChange?.(e.target.value)}
+        disabled={!onChange}
         className="bg-white border border-bourbon-deep/15 text-bourbon-deep text-sm py-2 px-3 focus:outline-none focus:border-bourbon-gold cursor-pointer"
       >
         {SORT_OPTIONS.map((opt) => (
@@ -49,4 +43,30 @@ export default function ShopFilters({ currentSort }: { currentSort: string }) {
       </select>
     </div>
   );
+}
+
+/** What the prebuilt HTML shows until the browser takes over. */
+export function ShopFiltersStatic() {
+  return <SortSelect value="featured" />;
+}
+
+export default function ShopFilters() {
+  const searchParams = useSearchParams();
+  const current = searchParams.get("sort");
+  const value = current && SORT_VALUES.includes(current) ? current : "featured";
+
+  // The grid sorts in the browser, so only the address bar changes: no
+  // request goes to the server. Next.js keeps useSearchParams in step with
+  // history.pushState. The path is read from the address bar: this page is
+  // rewritten from /shop?category=..., and the public URL must stay.
+  const handleSort = (next: string) => {
+    const pathname = window.location.pathname;
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "featured") params.delete("sort");
+    else params.set("sort", next);
+    const qs = params.toString();
+    window.history.pushState(null, "", qs ? `${pathname}?${qs}` : pathname);
+  };
+
+  return <SortSelect value={value} onChange={handleSort} />;
 }

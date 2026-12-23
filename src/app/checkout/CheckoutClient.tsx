@@ -18,6 +18,7 @@ import {
   SHIPPING_CHOICES,
   SUBSCRIBER_DISCOUNT_PERCENT,
   cleanGiftNote,
+  formatPercent,
   priceOrder,
   shippingCostFor,
   type AddOnId,
@@ -78,7 +79,7 @@ const PAYMENT_LOGOS: Record<string, React.ReactNode> = {
 
 // Display-only default for the fallback list and the marketing copy. The rate
 // actually applied to an order comes from the PaymentOption row, server-side.
-const CRYPTO_DISCOUNT_RATE = 0.1;
+const CRYPTO_DISCOUNT_RATE = 0.05;
 
 // Fallback used only if /api/payment-options is unreachable, so checkout can
 // still take an order rather than showing an empty payment step.
@@ -114,12 +115,14 @@ const FALLBACK_PAYMENT_OPTIONS: PaymentOption[] = [
     detail: "Pay to our $Cashtag from the Cash App.",
     logos: <CashAppLogo />,
   },
-  {
-    id: "apple-pay",
-    label: "Apple Pay",
-    detail: "Touch ID or Face ID confirmation.",
-    logos: <ApplePayLogo />,
-  },
+  // Apple Pay temporarily disabled. Its row is switched off in
+  // /admin/payment-methods; switch it back on there and restore this entry.
+  // {
+  //   id: "apple-pay",
+  //   label: "Apple Pay",
+  //   detail: "Touch ID or Face ID confirmation.",
+  //   logos: <ApplePayLogo />,
+  // },
   {
     id: "crypto",
     label: "Cryptocurrency",
@@ -1020,7 +1023,13 @@ function CheckoutForm() {
               {paymentId === "crypto" && (
                 <div className="animate-fade-in overflow-hidden">
                   <div className="mt-5 p-4 bg-bourbon-gold/10 border border-bourbon-gold/30 text-bourbon-deep text-sm">
-                    <p className="font-semibold mb-1">10% off applied to your subtotal.</p>
+                    {/* The rail's own rate, as set in the admin, so this line
+                        can never promise more than the order is charged. */}
+                    {(paymentOption?.discount ?? 0) > 0 && (
+                      <p className="font-semibold mb-1">
+                        {formatPercent((paymentOption?.discount ?? 0) * 100)}% off applied to your subtotal.
+                      </p>
+                    )}
                     <p className="text-bourbon-stone text-xs">
                       After placing the order you&apos;ll see a wallet address and QR for BTC, ETH, or USDC. Order confirms when the network confirms (~10 min for BTC).
                     </p>

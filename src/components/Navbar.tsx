@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "./CartContext";
@@ -9,6 +9,7 @@ import ShippingTermsBar from "./ShippingTermsBar";
 import InstallButton from "./InstallButton";
 import { UNREAD_EVENT, publishUnreadCount } from "@/lib/unread-signal";
 import { VISITOR_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
+import { useCoalesced, useRealtime } from "@/lib/use-realtime";
 
 const navLinks = [
   { name: "Home", href: "/" },
@@ -53,6 +54,13 @@ export default function Navbar() {
      page and a socket per page load is far more than a badge is worth. Only
      while signed in — see knownSignedOut. */
   const [unread, setUnread] = useState(0);
+  /* A signed-in customer's channel, as the unread endpoint gives it. A reply
+     is announced there and the badge fetches at once; the timer below is
+     then only their "online" heartbeat. */
+  const [channel, setChannel] = useState<string | null>(null);
+  const loadUnreadRef = useRef<(() => void) | null>(null);
+  const onAnnounced = useCoalesced(() => loadUnreadRef.current?.(), 400);
+  const live = useRealtime([channel], onAnnounced);
   const { totalItems, toggleCart } = useCart();
   const pathname = usePathname();
   const isHome = pathname === "/";
@@ -103,8 +111,9 @@ export default function Navbar() {
       try {
         const res = await fetch("/api/account/unread", { cache: "no-store" });
         if (!res.ok) return;
-        const data = (await res.json()) as { unread?: number; signedIn?: boolean };
+        const data = (await res.json()) as { unread?: number; signedIn?: boolean; channel?: string };
         if (data.signedIn === false) knownSignedOut = true;
+        if (!cancelled) setChannel(data.channel ?? null);
         if (cancelled) return;
         const n = Number(data.unread) || 0;
         setUnread(n);
@@ -116,18 +125,21 @@ export default function Navbar() {
       }
     };
     load();
-    /* 20s, down from 60s. A reply that takes a minute to show up reads as a
-       broken badge, and this is the only thing telling a customer they have
-       one while they sit on a page. */
-    const timer = window.setInterval(load, 20_000);
+    loadUnreadRef.current = () => void load();
+    /* Live, a reply is announced and the badge fetches at once, so the timer
+       is only the presence heartbeat: twice inside the 90s "online" window.
+       Without Pusher it keeps the old 20s, because then it is the only thing
+       telling a customer they have a reply while they sit on a page. */
+    const timer = window.setInterval(load, live ? 45_000 : 20_000);
     // Coming back to the tab is the moment a stale badge is most obvious.
     const stopReturn = onReturn(load, VISITOR_IDLE_MS);
     return () => {
       cancelled = true;
+      loadUnreadRef.current = null;
       window.clearInterval(timer);
       stopReturn();
     };
-  }, [pathname]);
+  }, [pathname, live]);
 
   /* The dashboard clears the thread the moment it opens it, which zeroes the
      count server-side. It says so here so the navbar badge drops with it

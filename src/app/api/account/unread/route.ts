@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentCustomer } from "@/lib/customer-auth";
 import { customerUnreadCount } from "@/lib/customer-chat";
 import { touchCustomerPresence } from "@/lib/chat-presence";
+import { customerChannel } from "@/lib/realtime-channels";
 
 export const dynamic = "force-dynamic";
 
@@ -24,5 +25,7 @@ export async function GET() {
   return NextResponse.json({
     unread: await customerUnreadCount(customer.id),
     signedIn: true,
+    // Where a reply is announced, so the badge can light without polling.
+    channel: customerChannel(customer.id),
   });
 }

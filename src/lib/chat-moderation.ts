@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { MAX_BODY_CHARS, MESSAGE_SELECT, toView, type ChatMessageView } from "@/lib/order-chat";
 import { CUSTOMER_EDIT_WINDOW_MS } from "@/lib/chat-files";
+import { announceChat } from "@/lib/realtime";
 
 /**
  * Deleting and editing a message, for whoever is allowed to.
@@ -105,6 +106,8 @@ export async function deleteChatMessage(
     });
   }
 
+  // A delete changes a message already on screen: a whole re-read, not "new since".
+  await announceChat(conversationId, { full: true });
   return { ok: true, id: messageId };
 }
 
@@ -142,5 +145,6 @@ export async function editChatMessage(
     select: MESSAGE_SELECT,
   });
 
+  await announceChat(conversationId, { full: true });
   return { ok: true, message: toView(updated) };
 }

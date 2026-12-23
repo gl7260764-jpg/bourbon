@@ -98,6 +98,7 @@ function enumOr<T extends string>(
 function revalidateStorefrontProduct(slug?: string | null) {
   revalidatePath("/");
   revalidatePath("/shop");
+  revalidatePath("/shop/c/[category]", "page");
   revalidatePath("/collection");
   revalidatePath("/products/[slug]", "page");
   if (slug) revalidatePath(`/products/${slug}`);

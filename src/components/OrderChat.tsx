@@ -31,6 +31,13 @@ import {
   MAX_CHAT_DOCUMENT_BYTES,
 } from "@/lib/chat-files";
 import { ADMIN_IDLE_MS, VISITOR_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
+import {
+  LIVE_SAFETY_POLL_MS,
+  useCoalesced,
+  useExpiringFlag,
+  useRealtime,
+} from "@/lib/use-realtime";
+import { CHAT_EVENT, orderChannel } from "@/lib/realtime-channels";
 
 /* WhatsApp-shaped thread for one order. Text, images, voice notes and
    documents; reply, copy, edit and delete from a swipe, a long press or the
@@ -65,13 +72,15 @@ function plainText(m: ChatMessage): boolean {
   return m.kind === "TEXT" && !m.file && !m.invoice && Boolean(m.body);
 }
 
-/* Realtime is the delivery path; this interval is only the safety net for a
-   dropped socket or a browser that blocked the connection. It is deliberately
-   slow — with Pusher connected it should almost never be the thing that
-   surfaces a message. */
-/* Typing and online status have to feel live, and Pusher is unavailable, so
-   the thread polls faster while it is on screen. Cheap: one row read. */
+/* Pusher is the delivery path: a message arrives with its announcement, and
+   typing, reads, edits and deletes are announced and fetched once. While
+   connected, the timer is only LIVE_SAFETY_POLL_MS. This faster pace is the
+   fallback for when Pusher is not connected — it used to be the only path,
+   and at one request per 3.5s per open chat it was a quarter of all CPU. */
 const PRESENCE_POLL_MS = 3500;
+/* The server's typing window (6s) plus a little: dots shown on an
+   announcement go out this long after the last one. */
+const TYPING_SHOWN_MS = 6_500;
 /* Don't stamp "typing" on every keystroke — once per this window is plenty. */
 const TYPING_PING_MS = 2500;
 const MAX_VOICE_MS = 3 * 60 * 1000;
@@ -143,7 +152,7 @@ export default function OrderChat({
   const tickRef = useRef<number | null>(null);
   const autoStopRef = useRef<number | null>(null);
 
-  const [peerTyping, setPeerTyping] = useState(false);
+  const [peerTyping, setPeerTyping] = useExpiringFlag(TYPING_SHOWN_MS);
   const [peerOnline, setPeerOnline] = useState(false);
   /* Only ever set on the admin side; the customer is never told when we read
      their message. */
@@ -217,7 +226,24 @@ export default function OrderChat({
     } finally {
       setLoaded(true);
     }
-  }, [endpoint]);
+  }, [endpoint, setPeerTyping]);
+
+  /* A message announced on this thread arrives with its payload and is shown
+     straight away; anything else (typing, a read, an edit, a delete) fetches
+     the thread once. */
+  const onAnnounced = useCoalesced(() => void load());
+  const live = useRealtime([channel ?? (orderNumber ? orderChannel(orderNumber) : null)], (event, data) => {
+    if (event === CHAT_EVENT && data && typeof data === "object" && "id" in data) {
+      const incoming = data as ChatMessage;
+      setMessages((prev) =>
+        /* The sender already appended this optimistically, and a dropped
+           socket can redeliver — dedupe on id so neither doubles up. */
+        prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
+      );
+      return;
+    }
+    onAnnounced();
+  });
 
   useEffect(() => {
     /* The first fetch is deferred a tick rather than called straight from the
@@ -230,59 +256,17 @@ export default function OrderChat({
     const id = window.setInterval(() => {
       // Don't poll a tab nobody is at: hidden, or left open with no one using it.
       if (isSomeoneHere(idleMs)) void load();
-    }, PRESENCE_POLL_MS);
+    }, live ? LIVE_SAFETY_POLL_MS : PRESENCE_POLL_MS);
     const stopReturn = onReturn(() => void load(), idleMs);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(id);
       stopReturn();
     };
-  }, [load, me]);
+  }, [load, me, live]);
 
-  /* Live delivery over Pusher. Loaded dynamically so the ~40KB client is only
-     fetched by someone who actually opens a thread, rather than by every
-     visitor who loads the dashboard. */
-  useEffect(() => {
-    const key = process.env.NEXT_PUBLIC_PUSHER_KEY;
-    const cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
-    if (!key || !cluster) return;
-
-    let cancelled = false;
-    let cleanup: (() => void) | undefined;
-
-    void (async () => {
-      try {
-        const { default: Pusher } = await import("pusher-js");
-        if (cancelled) return;
-        const socket = new Pusher(key, {
-          cluster,
-          authEndpoint: "/api/realtime/auth",
-        });
-        const name = channel ?? `private-order-${orderNumber}`;
-        const sub = socket.subscribe(name);
-        sub.bind("chat:message", (incoming: ChatMessage) => {
-          setMessages((prev) =>
-            /* The sender already appended this optimistically, and a dropped
-               socket can redeliver — dedupe on id so neither doubles up. */
-            prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming],
-          );
-        });
-        cleanup = () => {
-          sub.unbind_all();
-          socket.unsubscribe(name);
-          socket.disconnect();
-        };
-      } catch {
-        /* Realtime is an enhancement. If it fails to load or authorise, the
-           fallback poll above still delivers. */
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      cleanup?.();
-    };
-  }, [orderNumber, channel]);
+  /* Live delivery is the useRealtime call above: one shared Pusher
+     connection per page, loaded only when a chat is on screen. */
 
   // Stick to the bottom as messages arrive.
   useEffect(() => {

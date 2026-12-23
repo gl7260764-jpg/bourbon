@@ -11,6 +11,8 @@ export interface ShopProductCard {
   name: string;
   /** Null when the bottle carries no age statement — render nothing. */
   ageLabel: string | null;
+  /** For the "Oldest first" sort. */
+  ageYears: number | null;
   price: number;
   compareAtPrice: number | null;
   rating: number;

@@ -31,9 +31,22 @@ import {
 import { CHAT_DOCUMENT_ACCEPT, documentTypeFor, MAX_CHAT_DOCUMENT_BYTES } from "@/lib/chat-files";
 import { ADMIN_IDLE_MS, isSomeoneHere, onReturn } from "@/lib/someone-here";
 import { usePhoneFullScreen } from "@/lib/use-phone-full-screen";
+import {
+  LIVE_SAFETY_POLL_MS,
+  useCoalesced,
+  useExpiringFlag,
+  useRealtime,
+} from "@/lib/use-realtime";
+import { ADMIN_CHANNEL, conversationChannel, type ChatChanged } from "@/lib/realtime-channels";
 
+/* The fallback pace, for when Pusher is not connected. Live, the list and the
+   open thread are fetched when something is announced, and these timers only
+   run a slow safety check (LIVE_SAFETY_POLL_MS). */
 const LIST_POLL_MS = 4000;
 const THREAD_POLL_MS = 3000;
+/* The server's typing window (6s) plus a little: dots shown on an
+   announcement go out this long after the last one. */
+const TYPING_SHOWN_MS = 6_500;
 /* The 3s poll only fetches what is new. Every this-many polls it reloads the
    whole thread instead, so a message the customer edited or deleted stops
    showing its old self, and document links (signed for 15 minutes) stay
@@ -119,7 +132,13 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
     }
   }, []);
 
-  // Poll the inbox list.
+  /* Any change to any conversation is announced on the admin channel: the
+     list is fetched then, coalesced so a message and the read it causes are
+     one fetch. */
+  const onInboxAnnounced = useCoalesced(() => void loadList());
+  const listLive = useRealtime([ADMIN_CHANNEL], onInboxAnnounced);
+
+  // Poll the inbox list: the fallback pace, or a slow safety check while live.
   useEffect(() => {
     const run = async () => {
       // A tab nobody is at, hidden or left open, stops asking.
@@ -127,13 +146,13 @@ export default function ChatClient({ vapidPublicKey }: { vapidPublicKey: string 
       await loadList();
     };
     run();
-    const timer = setInterval(run, LIST_POLL_MS);
+    const timer = setInterval(run, listLive ? LIVE_SAFETY_POLL_MS : LIST_POLL_MS);
     const stopReturn = onReturn(() => void loadList(), ADMIN_IDLE_MS);
     return () => {
       clearInterval(timer);
       stopReturn();
     };
-  }, [loadList]);
+  }, [loadList, listLive]);
 
   /* Pushed, not replaced: on a phone the list and the thread are two screens,
      and the hardware Back button should return to the list rather than leave
@@ -525,7 +544,7 @@ function Thread({
      polled stamps, not a socket — see lib/chat-presence. Only ever shown to
      the operator. */
   const [peerOnline, setPeerOnline] = useState(false);
-  const [peerTyping, setPeerTyping] = useState(false);
+  const [peerTyping, setPeerTyping] = useExpiringFlag(TYPING_SHOWN_MS);
   const [uploadError, setUploadError] = useState<string | null>(null);
   /* Throttles the typing ping. One write per keystroke would be absurd, so a
      stamp is refreshed at most this often and read against a wider window. */
@@ -620,15 +639,34 @@ function Thread({
     return () => {
       cancelled = true;
     };
-  }, [conversationId, onActivity]);
+  }, [conversationId, onActivity, setPeerTyping]);
+
+  /* This thread's channel. An announcement fetches what is new (or the whole
+     thread, for an edit or a delete); the timer drops to a slow safety check
+     that re-reads everything. Not gated on someone being at the screen: the
+     socket is open anyway, and an announcement is one fetch. */
+  const threadRunRef = useRef<((forceFull: boolean) => void) | null>(null);
+  const announcedFullRef = useRef(false);
+  const onThreadAnnounced = useCoalesced(() => {
+    const full = announcedFullRef.current;
+    announcedFullRef.current = false;
+    threadRunRef.current?.(full);
+  });
+  const threadLive = useRealtime([conversationChannel(conversationId)], (_event, data) => {
+    if ((data as ChatChanged | null)?.full) announcedFullRef.current = true;
+    onThreadAnnounced();
+  });
 
   // Incrementally poll for new messages.
   useEffect(() => {
-    const run = async () => {
-      if (!isSomeoneHere(ADMIN_IDLE_MS)) return;
+    const run = async (forceFull = false, gated = true) => {
+      if (gated && !isSomeoneHere(ADMIN_IDLE_MS)) return;
       try {
         pollCountRef.current += 1;
-        const full = pollCountRef.current % FULL_SYNC_EVERY === 0;
+        /* Live, the timer is the safety check and always re-reads the whole
+           thread; the fallback 3s tick does so every FULL_SYNC_EVERY. */
+        const full =
+          forceFull || (gated && threadLive) || pollCountRef.current % FULL_SYNC_EVERY === 0;
         const after = full ? null : lastIdRef.current;
         const url = after
           ? `/api/admin/chat/${conversationId}?after=${after}`
@@ -683,13 +721,15 @@ function Thread({
         /* ignore */
       }
     };
-    const timer = setInterval(run, THREAD_POLL_MS);
+    threadRunRef.current = (forceFull) => void run(forceFull, false);
+    const timer = setInterval(() => void run(), threadLive ? LIVE_SAFETY_POLL_MS : THREAD_POLL_MS);
     const stopReturn = onReturn(() => void run(), ADMIN_IDLE_MS);
     return () => {
+      threadRunRef.current = null;
       clearInterval(timer);
       stopReturn();
     };
-  }, [conversationId]);
+  }, [conversationId, threadLive, setPeerTyping]);
 
   // Keep the latest message in view.
   useEffect(() => {

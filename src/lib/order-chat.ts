@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { signedChatDocumentUrl, signedChatMediaUrl } from "@/lib/cloudinary";
 import { isDocumentMime, messagePreview } from "@/lib/chat-files";
 import { PAYMENT_GUIDE_FILE_NAME } from "@/lib/payment-guide";
+import { announceChat } from "@/lib/realtime";
 
 /**
  * Order-scoped conversations.
@@ -218,7 +219,7 @@ export async function appendMessage(input: {
   const fromCustomer = input.sender === "VISITOR";
   const replyToId = await validReplyTarget(input.conversationId, input.replyToId);
 
-  const [message] = await prisma.$transaction([
+  const [message, convo] = await prisma.$transaction([
     prisma.chatMessage.create({
       data: {
         conversationId: input.conversationId,
@@ -246,9 +247,12 @@ export async function appendMessage(input: {
           ? { adminUnread: { increment: 1 } }
           : { customerUnread: { increment: 1 } }),
       },
+      select: { customerId: true },
     }),
   ]);
 
+  // Every open screen on this thread, and the admin inbox, fetches it now.
+  await announceChat(input.conversationId, { customerId: convo.customerId });
   return toView(message);
 }
 

@@ -43,6 +43,13 @@ import {
 import { useUnreadTitle } from "@/lib/use-unread-title";
 import { useCart } from "./CartContext";
 import { usePhoneFullScreen } from "@/lib/use-phone-full-screen";
+import {
+  LIVE_SAFETY_POLL_MS,
+  useCoalesced,
+  useExpiringFlag,
+  useRealtime,
+} from "@/lib/use-realtime";
+import { conversationChannel } from "@/lib/realtime-channels";
 
 /** One per third of the halo cycle, so the waves are evenly spaced. */
 const HALO_WAVES = [0, 1, 2];
@@ -59,6 +66,12 @@ const PRESENCE_ONLY_MS = 60_000;
    page, and nothing runs at all while nobody is (see someone-here). A device
    that has never written to us never asks. */
 const CLOSED_POLL_MS = POLL_INTERVAL_MS * 2;
+/* POLL_INTERVAL_MS and CLOSED_POLL_MS are the fallback for when Pusher is not
+   connected. Live, a reply is announced and fetched at once, and the timer
+   only runs a slow safety check (LIVE_SAFETY_POLL_MS). */
+/* The server's typing window (TYPING_WINDOW_MS, 6s) plus a little: dots
+   shown on an announcement go out this long after the last one. */
+const TYPING_SHOWN_MS = 6_500;
 /* In a background tab, a device with a thread checks every 4th tick (~32s)
    for 10 minutes, then stops until the visitor is back: at most ~19 requests
    per hidden spell, and only from the few devices that have written to us. */
@@ -125,13 +138,15 @@ export default function ChatWidget() {
   const [accountSeen, setAccountSeen] = useState<SeenPoint | null>(null);
   /* Whether this device has a thread to watch while the bubble is shut. */
   const [threadKnown, setThreadKnown] = useState(false);
+  /* Which thread, once a poll has said: the Pusher channel to listen on. */
+  const [conversationId, setConversationId] = useState<string | null>(null);
   /* Whether someone is actually at the other end, and whether they are typing
      right now. Polled stamps, same as everywhere else — see lib/chat-presence. */
   const [adminOnline, setAdminOnline] = useState(false);
   /* WhatsApp ticks on the visitor's own messages: one when it is saved, two
      blue once we have read it. Every poll carries the latest. */
   const [adminReadAt, setAdminReadAt] = useState<string | null>(null);
-  const [adminTyping, setAdminTyping] = useState(false);
+  const [adminTyping, setAdminTyping] = useExpiringFlag(TYPING_SHOWN_MS);
   // The greeting types itself out on first open. "" = still showing the
   // typing-dots indicator; fills up to the full GREETING as it "types".
   /* Now the supporting line under the empty-state heading rather than a
@@ -155,6 +170,17 @@ export default function ChatWidget() {
   const pathname = usePathname();
 
   const lastIdRef = useRef<string | null>(null);
+  /* Live updates. An announcement on this thread's channel means "fetch
+     now": the open bubble re-polls, a shut one checks its inbox. While live,
+     both timers drop to the slow safety check. Declared up here because the
+     timers need `live`; what an announcement does is set further down, once
+     checkInbox exists. */
+  const openPollRef = useRef<(() => void) | null>(null);
+  const announcedRef = useRef<() => void>(() => {});
+  const live = useRealtime(
+    [conversationId ? conversationChannel(conversationId) : null],
+    () => announcedRef.current(),
+  );
   /* Whether this device has a thread yet: until it does, the open widget only
      refreshes presence (PRESENCE_ONLY_MS). Set by the poll's answer, and at
      once when the visitor sends, so a reply is picked up at the message pace. */
@@ -244,6 +270,7 @@ export default function ChatWidget() {
   const learnThread = useCallback(
     (conversationId: string | null | undefined, epoch: number) => {
       if (conversationId) {
+        setConversationId(conversationId);
         if (hasThreadRef.current) return;
         hasThreadRef.current = true;
         setThreadKnown(true);
@@ -252,6 +279,7 @@ export default function ChatWidget() {
       }
       if (epoch !== threadEpochRef.current || !hasThreadRef.current) return;
       hasThreadRef.current = false;
+      setConversationId(null);
       setThreadKnown(false);
       writeInbox({ thread: false });
     },
@@ -333,15 +361,17 @@ export default function ChatWidget() {
     };
 
     void poll(true);
-    const timer = setInterval(() => void poll(), POLL_INTERVAL_MS);
+    openPollRef.current = () => void poll(true);
+    const timer = setInterval(() => void poll(), live ? LIVE_SAFETY_POLL_MS : POLL_INTERVAL_MS);
     // Back at the screen after a pause: catch up now, not on the next tick.
     const stopReturn = onReturn(() => void poll(true), VISITOR_IDLE_MS);
     return () => {
       cancelled = true;
+      openPollRef.current = null;
       clearInterval(timer);
       stopReturn();
     };
-  }, [open, mergeMessages, learnThread]);
+  }, [open, live, mergeMessages, learnThread, setAdminTyping]);
 
   /* One look at the thread with the bubble shut. With `withAccount` it also
      asks after a signed-in customer's dashboard thread — only ever when the
@@ -381,6 +411,14 @@ export default function ChatWidget() {
     [applyAccount, learnThread, mergeMessages],
   );
 
+  const onAnnounced = useCoalesced(() => {
+    if (openPollRef.current) openPollRef.current();
+    else void checkInbox(false);
+  });
+  useEffect(() => {
+    announcedRef.current = onAnnounced;
+  }, [onAnnounced]);
+
   /* Watch for a reply while the bubble is shut — only on a device that has a
      thread, only while someone is at the screen, and straight away on return.
      The first look runs at once on a fresh page: before, nothing asked until
@@ -413,14 +451,14 @@ export default function ChatWidget() {
       }
     };
     if (!lastIdRef.current) look();
-    const timer = window.setInterval(look, CLOSED_POLL_MS);
+    const timer = window.setInterval(look, live ? LIVE_SAFETY_POLL_MS : CLOSED_POLL_MS);
     const stopReturn = onReturn(look, VISITOR_IDLE_MS);
     return () => {
       window.clearInterval(timer);
       stopReturn();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [open, dashboardChatOpen, threadKnown, checkInbox]);
+  }, [open, dashboardChatOpen, threadKnown, checkInbox, live]);
 
   /* This device's record: read once on mount (on a timer, as storage does not
      exist on the server and a direct setState in an effect is what the lint

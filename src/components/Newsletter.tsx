@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { SUBSCRIBER_DISCOUNT_PERCENT } from "@/lib/order-pricing";
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -59,7 +60,7 @@ export default function Newsletter() {
         <div className="w-16 sm:w-20 h-0.5 bg-bourbon-gold mx-auto mb-6" />
         <p className="text-bourbon-cream/60 text-sm sm:text-lg mb-8 sm:mb-10">
           Be the first to know about new releases, limited editions, exclusive
-          tastings, and distillery events. Members receive 10% off their first order.
+          tastings, and distillery events. Members receive {SUBSCRIBER_DISCOUNT_PERCENT}% off their first order.
         </p>
 
         <form

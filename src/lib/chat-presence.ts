@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getSetting, setSetting } from "@/lib/settings";
+import { announceChat } from "@/lib/realtime";
 
 /**
  * Typing indicators, online status and read receipts — all polled.
@@ -46,13 +47,18 @@ export async function setTyping(
   conversationId: string,
   who: "customer" | "admin",
 ): Promise<void> {
-  await prisma.conversation.update({
+  const convo = await prisma.conversation.update({
     where: { id: conversationId },
     data:
       who === "admin"
         ? { adminTypingAt: new Date() }
         : { visitorTypingAt: new Date() },
+    select: { customerId: true },
   });
+  /* The open thread only: the inbox list does not show typing, and re-reading
+     it on every ping (one per 2.5s per typist) is the cost this replaced.
+     The dots go out on their own a few seconds after the last ping. */
+  await announceChat(conversationId, { inbox: false, customerId: convo.customerId });
 }
 
 /** Clear our own stamp the moment a message actually lands. */
@@ -83,13 +89,15 @@ export async function clearTyping(
  * updates.
  */
 export async function markCustomerRead(conversationId: string): Promise<void> {
-  await prisma.$executeRaw`
+  const changed = await prisma.$executeRaw`
     UPDATE "Conversation"
     SET "customerLastReadAt" = ${new Date()}, "customerUnread" = 0
     WHERE "id" = ${conversationId}
       AND ("customerUnread" > 0
         OR "customerLastReadAt" IS NULL
         OR "customerLastReadAt" < "lastMessageAt")`;
+  // The operator's ticks turn blue: only when something was newly read.
+  if (changed > 0) await announceChat(conversationId);
 }
 
 /**

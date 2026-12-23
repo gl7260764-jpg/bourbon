@@ -11,6 +11,7 @@ import {
 import { replyToIdFrom, uploadChatAttachment } from "@/lib/chat-attachments";
 import { prisma } from "@/lib/prisma";
 import { orderChannel, publishChatMessage } from "@/lib/realtime";
+import { refuseIfBlockedNow } from "@/lib/blocking";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
   const { orderNumber } = await ctx.params;
   const r = await resolve(orderNumber);
   if ("error" in r) return NextResponse.json({ error: r.error }, { status: r.status });
+  const refused = await refuseIfBlockedNow(req, r.customer.email);
+  if (refused) return refused;
 
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Invalid request." }, { status: 400 });

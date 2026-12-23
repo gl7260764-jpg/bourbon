@@ -8,6 +8,8 @@ import {
   MAX_CHAT_MESSAGE_LEN,
 } from "@/lib/chat";
 import { maybeAutoReply } from "@/lib/chat-auto-reply";
+import { refuseIfBlockedNow } from "@/lib/blocking";
+import { announceChat } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,9 @@ interface SendBody {
 }
 
 export async function POST(req: NextRequest) {
+  const refused = await refuseIfBlockedNow(req);
+  if (refused) return refused;
+
   let body: SendBody;
   try {
     body = (await req.json()) as SendBody;
@@ -63,6 +68,8 @@ export async function POST(req: NextRequest) {
       ...(shouldEmail ? { lastNotifiedAt: created.createdAt } : {}),
     },
   });
+  // Written by hand rather than through appendMessage, so announced by hand.
+  await announceChat(conversationId);
 
   // Not awaited, so a slow notification never blocks the reply — but handed
   // to `after`, so Vercel keeps the function alive until it is out instead of

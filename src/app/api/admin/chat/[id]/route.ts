@@ -7,6 +7,7 @@ import { visitorLabel } from "@/lib/visitor";
 import { chatRecipient } from "./email/recipient";
 import { conversationSeed, findBlock } from "@/lib/blocking";
 import { notifyCustomerOfReply } from "@/lib/admin-reply-notify";
+import { announceChat } from "@/lib/realtime";
 import { chatReach } from "@/lib/chat-reach";
 import {
   TYPING_WINDOW_MS,
@@ -92,10 +93,13 @@ export async function GET(
      reading it, and it is what turns the customer's ticks blue. */
   if (!after || rows.some((r) => r.sender === "VISITOR")) {
     // Only when there is a badge to clear: a no-op write is still a write.
-    await prisma.conversation.updateMany({
+    const cleared = await prisma.conversation.updateMany({
       where: { id, adminUnread: { gt: 0 } },
       data: { adminUnread: 0 },
     });
+    /* The customer's ticks turn blue, and the badge clears on the operator's
+       other devices. */
+    if (cleared.count > 0) await announceChat(id);
   }
 
   return NextResponse.json({

@@ -79,10 +79,27 @@ async function storefrontGate(req: NextRequest) {
 }
 
 export const config = {
-  /* Every route except build assets and plain files: a blocked visitor is
-     stopped at the page and the API, which is all that matters, and images
-     and scripts need not pay for a check. */
   matcher: [
-    "/((?!_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|css|js|map|txt|xml|webmanifest|woff2?|ttf|mp3|mp4|webm|pdf)$).*)",
+    /* The admin gate runs on every admin request, client navigations
+       included: an RSC fetch of an admin page is admin data too. */
+    "/admin/:path*",
+    "/api/admin/:path*",
+    /* The block gate runs on full page loads only. Each run is a function
+       invocation, and running it on every API call, prefetch and in-app
+       navigation (the old matcher) was a large share of the Hobby plan's
+       CPU allowance. A blocked visitor is still stopped at the first page
+       they load; anything they could send from an open tab (chat, sign-in,
+       checkout, newsletter) checks the block list itself, through
+       refuseIfBlocked / refuseIfBlockedNow in src/lib/blocking.ts. `missing`
+       means every listed header must be absent: in-app navigations carry
+       `rsc`, prefetches carry both. */
+    {
+      source:
+        "/((?!api/|admin(?:/|$)|_next/static|_next/image|favicon\\.ico|.*\\.(?:png|jpe?g|gif|webp|avif|svg|ico|css|js|map|txt|xml|webmanifest|woff2?|ttf|mp3|mp4|webm|pdf)$).*)",
+      missing: [
+        { type: "header", key: "rsc" },
+        { type: "header", key: "next-router-prefetch" },
+      ],
+    },
   ],
 };

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { isValidEmail, normalizeEmail } from "@/lib/customer-auth";
 import { VISITOR_COOKIE, visitorLabel } from "@/lib/visitor";
 import { blockedResponse, isAdminRequest } from "@/lib/block-gate";
+import { extractIp } from "@/lib/geo";
 import { chatRecipient } from "@/app/api/admin/chat/[id]/email/recipient";
 
 /**
@@ -216,5 +217,38 @@ export async function refuseIfBlocked(req: NextRequest, email: string): Promise<
       .update({ where: { id: block.id }, data: { visitorIds: { push: visitorId } } })
       .catch(() => {});
   }
+  return blockedResponse(req);
+}
+
+/**
+ * The live check, for the endpoints a blocked person can keep using after a
+ * block: sending in a chat they already have open. The page gate re-reads
+ * the list only every half hour (see block-gate.ts) so the database can
+ * sleep; this reads the table itself, inside a request that writes to the
+ * database anyway, so a chat goes quiet the moment the operator presses
+ * Block. Matches the device cookie, the IP and the email, as the gate does.
+ */
+export async function refuseIfBlockedNow(
+  req: NextRequest,
+  email?: string | null,
+): Promise<NextResponse | null> {
+  const visitorId = req.cookies.get(VISITOR_COOKIE)?.value;
+  const ip = extractIp(req.headers);
+  const mail = email && isValidEmail(email) ? normalizeEmail(email) : null;
+  const or = [
+    ...(visitorId ? [{ visitorIds: { has: visitorId } }] : []),
+    ...(ip ? [{ ips: { has: ip } }] : []),
+    ...(mail ? [{ emails: { has: mail } }] : []),
+  ];
+  if (or.length === 0) return null;
+  const block = await prisma.block
+    .findFirst({ where: { OR: or }, select: { id: true } })
+    .catch((err) => {
+      // Same rule as the gate: an outage must not stop every chat.
+      console.error("[blocking] live check failed:", err);
+      return null;
+    });
+  if (!block) return null;
+  if (await isAdminRequest(req)) return null;
   return blockedResponse(req);
 }

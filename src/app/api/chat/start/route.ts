@@ -16,6 +16,7 @@ import { sendToAdmins } from "@/lib/push";
 import { notifyAsync } from "@/lib/ntfy";
 import { maybeAutoReply } from "@/lib/chat-auto-reply";
 import { refuseIfBlocked } from "@/lib/blocking";
+import { announceChat } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 
@@ -110,6 +111,8 @@ export async function POST(req: NextRequest) {
         },
       }),
     ]);
+    // Written by hand rather than through appendMessage, so announced by hand.
+    await announceChat(conversationId);
 
     notifyAsync({
       event: "frontchat",

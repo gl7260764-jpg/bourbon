@@ -88,14 +88,42 @@ storefront chat thread or on a subscriber row, undone there or at
 available to a website.
 
 - `src/proxy.ts` (was `middleware.ts`, now on Node so it can read the DB)
-  checks every non-admin request through `src/lib/block-gate.ts`. The list is
-  cached for 15s and the gate **fails open**: a DB error must never take the
-  store down.
+  checks **full page loads only** through `src/lib/block-gate.ts`: not
+  `/api/*`, not in-app navigations or prefetches (`rsc` /
+  `next-router-prefetch` headers). Each proxy run is a billed function
+  invocation; on every request it was a large part of the Hobby CPU overage.
+  The admin password gate still runs on every `/admin` and `/api/admin`
+  request. The list is
+  cached for **30 minutes** and the gate **fails open**: a DB error must never
+  take the store down. Do not shorten the cache: the gate runs for every bot,
+  and at 15s it kept Neon awake around the clock (compute hours on the free
+  plan). Instant enforcement lives in the endpoints instead.
 - Admin paths, `/unsubscribe` and any browser with the admin cookie are never
   blocked.
 - Every form that takes an email calls `refuseIfBlocked()` from
   `src/lib/blocking.ts`: sign-in, the sign-in link, checkout, chat and the
   newsletter. Add it to any new one. Campaigns skip blocked emails.
+- Every endpoint where a customer sends a message calls
+  `refuseIfBlockedNow()` (device cookie, IP or email, read live): the shop
+  chat, the account chat and the order chat. Add it to any new one.
+
+## Hosting cost (Vercel Hobby)
+
+The project was paused in Dec 2026 for going over the Hobby **Active CPU**
+allowance (4h a month). Keep these in place:
+
+- Chats are pushed through Pusher (`src/lib/realtime.ts` server,
+  `src/lib/use-realtime.ts` client). Polling is only a fallback: 60s while
+  Pusher is connected, the old fast intervals when it is not. Any new event a
+  screen should see live goes through `announceChat()` or
+  `publishChatMessage()`, never a faster poll. If chats feel slow, check
+  `PUSHER_SECRET` first: a wrong secret makes every trigger fail with 401.
+- `/shop` and its category pages are prebuilt (`src/app/shop/shop-data.ts`).
+  Do not read `searchParams` in them: that renders the page on every visit.
+  Sorting happens in the browser; `/shop?category=x` is a rewrite in
+  `next.config.ts` to `/shop/c/x`.
+- `revalidatePath("/products/[slug]", "page")` rebuilds every product page;
+  use it only when a change really touches them all.
 
 ## Architecture
 

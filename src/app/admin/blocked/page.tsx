@@ -32,7 +32,8 @@ export default async function AdminBlockedPage() {
         <p className="text-bourbon-stone text-sm mt-2 max-w-2xl">
           A blocked person sees a &ldquo;not available&rdquo; page instead of the store, from any
           device, IP address or email listed here. Block someone from their chat or from the
-          subscribers list. A new block reaches the live site within about 15 seconds.
+          subscribers list. Their chat, orders, sign-in and newsletter sign-up stop at once; the
+          rest of the site closes to them within half an hour.
         </p>
       </div>
 

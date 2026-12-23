@@ -29,6 +29,7 @@ export default async function SearchPage({ searchParams }: PageProps) {
     slug: p.slug,
     name: p.name,
     ageLabel: ageLabel(p.ageYears),
+    ageYears: p.ageYears,
     price: p.bottlePrice.toNumber(),
     compareAtPrice: p.compareAtPrice?.toNumber() ?? null,
     rating: p.rating ? p.rating.toNumber() : 0,

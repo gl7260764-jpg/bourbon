@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
+import { SUBSCRIBER_DISCOUNT_PERCENT } from "@/lib/order-pricing";
 import {
   DEFAULT_POPUP_SETTINGS,
   POPUP_CAPTURED_KEY,
@@ -254,7 +255,7 @@ export default function EmailCapturePopup() {
             id="email-capture-title"
             className="font-[family-name:var(--font-playfair)] text-[1.75rem] sm:text-4xl font-bold text-bourbon-deep leading-[1.1] mt-2.5"
           >
-            Claim <span className="text-bourbon-gold">10% off</span> your first
+            Claim <span className="text-bourbon-gold">{SUBSCRIBER_DISCOUNT_PERCENT}% off</span> your first
             bottle
           </h2>
 
@@ -292,7 +293,7 @@ export default function EmailCapturePopup() {
                 disabled={status === "submitting"}
                 className="w-full px-6 py-3.5 bg-bourbon-gold text-bourbon-deep font-semibold tracking-wider uppercase text-sm hover:bg-bourbon-amber transition-colors duration-300 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
-                {status === "submitting" ? "Subscribing..." : "Claim 10% off →"}
+                {status === "submitting" ? "Subscribing..." : `Claim ${SUBSCRIBER_DISCOUNT_PERCENT}% off →`}
               </button>
               {status === "error" && (
                 <p className="text-red-600 text-sm" role="alert">

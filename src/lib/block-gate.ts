@@ -10,7 +10,7 @@ import { ADMIN_COOKIE, expectedTokenForCurrentPassword } from "@/lib/admin-auth"
  * cheap and must never take the store down.
  *
  *   - The whole list is held in memory and re-read at most every
- *     REFRESH_MS. A block made in the admin reaches every server within that.
+ *     REFRESH_MS. A block made in the admin reaches every page within that.
  *   - If the database cannot be read, the last list read is kept (empty on a
  *     cold start) and the request goes through. A missed block costs one
  *     page; a gate that fails closed costs every customer the whole site.
@@ -19,7 +19,15 @@ import { ADMIN_COOKIE, expectedTokenForCurrentPassword } from "@/lib/admin-auth"
  * proxy bundle carries only this.
  */
 
-const REFRESH_MS = 15_000;
+/* Half an hour, not seconds. This runs for every bot and crawler as well as
+   every person, and each re-read wakes the database: at 15s it was read
+   about every 7 seconds around the clock, so Neon never got the 5 quiet
+   minutes it needs to suspend, and the free plan's compute hours ran down
+   on an idle shop. What a blocked person could do in that half hour is
+   closed at once elsewhere: orders, sign-in, newsletter and new chats check
+   the email (refuseIfBlocked), and sending in an open chat checks the table
+   live (refuseIfBlockedNow). Only browsing waits for the gate. */
+const REFRESH_MS = 30 * 60_000;
 
 /** Must match CUSTOMER_COOKIE in lib/customer-auth, which imports next/headers. */
 const CUSTOMER_COOKIE = "bol_customer";

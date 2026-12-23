@@ -24,8 +24,8 @@ import { EXPRESS_SHIPPING_COST, shippingFor } from "@/lib/commerce";
  * the one place to change them; every label, the checkout copy and the server
  * read them from here.
  */
-export const SUBSCRIBER_DISCOUNT_PERCENT = 10;
-export const APP_INSTALL_DISCOUNT_PERCENT = 10;
+export const SUBSCRIBER_DISCOUNT_PERCENT = 5;
+export const APP_INSTALL_DISCOUNT_PERCENT = 5;
 
 export type DiscountKind = "subscriber" | "app-install" | "payment";
 
@@ -105,7 +105,7 @@ export function fromCents(cents: number): number {
  * The cap: the lines together can never exceed the subtotal. Rather than
  * listing lines that add up to more than the discount actually given, each
  * line is clamped to whatever room the earlier ones left, so the lines shown
- * always sum to exactly the discount charged. With today's rates (10 + 10 +
+ * always sum to exactly the discount charged. With today's rates (5 + 5 +
  * a rail capped at 50) it cannot bite; it is here so a future change to the
  * percentages can never produce a negative order.
  */

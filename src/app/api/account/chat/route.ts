@@ -14,6 +14,7 @@ import { replyToIdFrom, uploadChatAttachment } from "@/lib/chat-attachments";
 import { messagePreview } from "@/lib/chat-files";
 import { customerChannel, publishChatMessage } from "@/lib/realtime";
 import { maybeAutoReply } from "@/lib/chat-auto-reply";
+import { refuseIfBlockedNow } from "@/lib/blocking";
 import { notifyAsync } from "@/lib/ntfy";
 import { paymentCountdownFor } from "@/lib/order-countdown";
 import {
@@ -76,6 +77,8 @@ export async function PATCH() {
 export async function POST(req: NextRequest) {
   const r = await resolve();
   if ("error" in r) return NextResponse.json({ error: r.error }, { status: r.status });
+  const refused = await refuseIfBlockedNow(req, r.customer.email);
+  if (refused) return refused;
 
   const form = await req.formData().catch(() => null);
   if (!form) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
