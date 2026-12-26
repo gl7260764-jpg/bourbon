@@ -3,6 +3,7 @@ import { Availability } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { BLOG_POSTS } from "@/lib/blog";
 import { LOCATIONS } from "@/lib/locations";
+import { categoryPath } from "@/lib/shop-paths";
 
 // Regenerate hourly so newly published products/categories get picked up
 // without a redeploy, and so a cold DB at build time can't freeze the file.
@@ -162,10 +163,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
 
-  // /shop?category=<slug> is self-canonical (see shop/page.tsx generateMetadata),
-  // so these are legitimate index targets rather than parameter duplicates.
+  // Each category is its own page at /shop/<slug> (see lib/shop-paths.ts).
   const categoryUrls: MetadataRoute.Sitemap = categories.map((c) => ({
-    url: xmlSafe(`${BASE_URL}/shop?category=${encodeURIComponent(c.slug)}`),
+    url: xmlSafe(`${BASE_URL}${categoryPath(c.slug)}`),
     lastModified: c.updatedAt,
     changeFrequency: "weekly",
     priority: 0.7,

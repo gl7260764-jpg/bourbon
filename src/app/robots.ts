@@ -22,8 +22,8 @@ export default function robots(): MetadataRoute.Robots {
           // only the generated result URLs are held back.
           "/search?",
 
-          // Sorted/filtered duplicates of /shop. The bare /shop and the
-          // self-canonical /shop?category=<slug> views stay crawlable.
+          // Sorted/filtered duplicates of /shop and its /shop/<slug>
+          // category pages, which themselves stay crawlable.
           "/*?sort=",
           "/*?q=",
         ],

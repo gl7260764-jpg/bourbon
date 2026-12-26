@@ -4,11 +4,13 @@ import {
   expectedTokenForCurrentPassword,
 } from "@/lib/admin-auth";
 import { blockedResponse, isAdminRequest, isRequestBlocked } from "@/lib/block-gate";
+import { categoryPath } from "@/lib/shop-paths";
 
 /**
  * Two jobs, split by path:
  *   /admin, /api/admin   the admin password gate
  *   everything else      shut out anyone the operator blocked
+ * plus one redirect that has to live here (see legacyCategoryRedirect).
  *
  * This was middleware.ts. It is proxy.ts because Next 16 runs a proxy on
  * Node, and the block list lives in the database.
@@ -16,7 +18,22 @@ import { blockedResponse, isAdminRequest, isRequestBlocked } from "@/lib/block-g
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   if (isAdminPath(pathname)) return adminGate(req);
-  return storefrontGate(req);
+  return legacyCategoryRedirect(req) ?? storefrontGate(req);
+}
+
+/* Category pages moved from /shop?category=<slug> to /shop/<slug>. Done here,
+   not in next.config redirects: Next.js passes the query through a redirect,
+   which would land people on /shop/<slug>?category=<slug>. The proxy already
+   runs on full page loads of /shop, so this costs no extra invocation; in-app
+   navigations skip the proxy and are served by the rewrite in next.config. */
+function legacyCategoryRedirect(req: NextRequest): NextResponse | null {
+  const { pathname, searchParams } = req.nextUrl;
+  const slug = searchParams.get("category");
+  if (pathname !== "/shop" || !slug || !/^[a-z0-9-]+$/.test(slug)) return null;
+  const url = req.nextUrl.clone();
+  url.pathname = categoryPath(slug);
+  url.searchParams.delete("category");
+  return NextResponse.redirect(url, 308);
 }
 
 function isAdminPath(pathname: string): boolean {

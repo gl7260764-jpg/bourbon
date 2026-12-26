@@ -5554,7 +5554,7 @@ export const BLOG_POSTS: BlogPost[] = [
     ],
     seo: {
       metaTitle:
-        "How to Build a Bourbon Home Bar: Six Bottles That Cover Everything",
+        "How to Build a Bourbon Home Bar: Six Bottles That Do It All",
       metaDescription:
         "A home bar built on roles rather than accumulation — the house pour, cocktail base, soft one, conversation bottle, barrel proof and occasion bottle, plus the short equipment list.",
       focusKeyword: "bourbon home bar",

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import type { Category } from "@prisma/client";
+import { categoryBlurb, categoryGuide } from "@/lib/category-guides";
 import { FREE_SHIPPING_THRESHOLD, MIN_ORDER_TOTAL } from "@/lib/commerce";
+import { categoryPath } from "@/lib/shop-paths";
 import ShopFilters, { ShopFiltersStatic } from "./ShopFilters";
 import ShopGrid, { type ShopProductCard } from "./ShopGrid";
 import SortedShopGrid from "./SortedShopGrid";
@@ -16,9 +18,9 @@ export default function ShopView({
   cards: ShopProductCard[];
   category: string | null;
 }) {
-  const activeCategoryName = category
-    ? categories.find((c) => c.slug === category)?.name
-    : null;
+  const activeCategory = category ? categories.find((c) => c.slug === category) : undefined;
+  const activeCategoryName = activeCategory?.name ?? null;
+  const guide = activeCategory ? categoryGuide(activeCategory.slug) : null;
 
   return (
     <main className="bg-bourbon-cream min-h-screen pt-24 sm:pt-32 pb-20">
@@ -32,8 +34,9 @@ export default function ShopView({
         </h1>
         <div className="w-16 sm:w-20 h-0.5 bg-bourbon-gold mb-4 sm:mb-5" />
         <p className="text-bourbon-stone text-sm sm:text-base max-w-2xl">
-          {activeCategoryName
-            ? `Browse our ${activeCategoryName.toLowerCase()} selection — each bottle hand-selected for character and craft.`
+          {activeCategory
+            ? (categoryBlurb(activeCategory) ??
+              `Browse our ${activeCategory.name.toLowerCase()} selection — each bottle hand-selected for character and craft.`)
             : "From everyday bottled-in-bond to allocated single barrels, every bottle in our collection is rooted in patience and place."}
         </p>
       </div>
@@ -57,7 +60,7 @@ export default function ShopView({
             {categories.map((cat) => (
               <li key={cat.id}>
                 <Link
-                  href={`/shop?category=${cat.slug}`}
+                  href={categoryPath(cat.slug)}
                   className={`inline-flex items-center gap-2 whitespace-nowrap px-4 py-2 text-xs tracking-widest uppercase border transition-colors ${
                     category === cat.slug
                       ? "bg-bourbon-deep text-bourbon-gold border-bourbon-deep"
@@ -95,7 +98,7 @@ export default function ShopView({
               {categories.map((cat) => (
                 <li key={cat.id}>
                   <Link
-                    href={`/shop?category=${cat.slug}`}
+                    href={categoryPath(cat.slug)}
                     className={`flex items-center py-2 text-sm transition-colors ${
                       category === cat.slug
                         ? "text-bourbon-gold font-semibold"
@@ -136,6 +139,21 @@ export default function ShopView({
           <Suspense fallback={<ShopGrid products={cards} />}>
             <SortedShopGrid products={cards} />
           </Suspense>
+
+          {/* Below the bottles, not above: shoppers reach the grid first,
+              and the guide is there for anyone weighing which one to buy. */}
+          {guide && (
+            <article className="mt-14 sm:mt-20 pt-10 sm:pt-12 border-t border-bourbon-deep/10 max-w-3xl">
+              <h2 className="font-[family-name:var(--font-playfair)] text-2xl sm:text-3xl font-bold text-bourbon-deep mb-5">
+                {guide.heading}
+              </h2>
+              <div className="space-y-4 text-bourbon-stone text-sm sm:text-base leading-relaxed">
+                {guide.paragraphs.map((p) => (
+                  <p key={p.slice(0, 40)}>{p}</p>
+                ))}
+              </div>
+            </article>
+          )}
         </section>
       </div>
     </main>

@@ -57,8 +57,9 @@ export default function ShopFilters() {
 
   // The grid sorts in the browser, so only the address bar changes: no
   // request goes to the server. Next.js keeps useSearchParams in step with
-  // history.pushState. The path is read from the address bar: this page is
-  // rewritten from /shop?category=..., and the public URL must stay.
+  // history.pushState. The path is read from the address bar, so an in-app
+  // visit to an old /shop?category=... link (rewritten, not redirected) keeps
+  // the address it was opened at.
   const handleSort = (next: string) => {
     const pathname = window.location.pathname;
     const params = new URLSearchParams(searchParams.toString());

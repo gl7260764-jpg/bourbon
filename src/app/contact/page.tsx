@@ -1,4 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  EXPRESS_SHIPPING_COST,
+  FLAT_SHIPPING_COST,
+  FREE_SHIPPING_THRESHOLD,
+  MIN_ORDER_TOTAL,
+} from "@/lib/commerce";
 import { SHOP } from "@/lib/locations";
 import { SOCIAL_ICON_PATHS, SOCIAL_PROFILES } from "@/lib/social";
 import ContactForm from "./ContactForm";
@@ -98,6 +105,92 @@ function Channel({
   );
 }
 
+const linkClass =
+  "text-bourbon-gold underline decoration-bourbon-gold/30 underline-offset-4 hover:decoration-bourbon-gold transition-colors";
+
+/* The questions most notes are about, answered before anyone has to wait a
+   business day. Figures come from lib/commerce, the same constants checkout
+   charges by, so this cannot drift from the price the customer pays. */
+function QuickAnswers() {
+  return (
+    <div className="mt-14 pt-10 border-t border-bourbon-deep/10">
+      <h2 className="font-[family-name:var(--font-playfair)] text-2xl sm:text-3xl font-bold text-bourbon-deep">
+        Quick answers
+      </h2>
+      <p className="text-bourbon-stone text-sm mt-2 mb-7">
+        The questions we hear most. If yours is here, you won&apos;t need to
+        wait for a reply.
+      </p>
+      <dl className="space-y-6 text-sm sm:text-base leading-relaxed">
+        <div>
+          <dt className="text-bourbon-deep font-semibold mb-1">Where is my order?</dt>
+          <dd className="text-bourbon-stone">
+            <Link href="/account/login" className={linkClass}>
+              Sign in to your account
+            </Link>{" "}
+            with the email you ordered with. Your orders, their payment details
+            and a message thread with us are all there, and it is the fastest
+            way to ask about a specific order.
+          </dd>
+        </div>
+        <div>
+          <dt className="text-bourbon-deep font-semibold mb-1">What does shipping cost?</dt>
+          <dd className="text-bourbon-stone">
+            Orders start at ${MIN_ORDER_TOTAL}. Regular shipping is a flat $
+            {FLAT_SHIPPING_COST} and free on orders over ${FREE_SHIPPING_THRESHOLD}.
+            Express is a flat ${EXPRESS_SHIPPING_COST} and arrives within 24–48
+            hours. An adult aged 21 or over must sign for every delivery with
+            photo ID. The{" "}
+            <Link href="/shipping" className={linkClass}>
+              shipping page
+            </Link>{" "}
+            has the details.
+          </dd>
+        </div>
+        <div>
+          <dt className="text-bourbon-deep font-semibold mb-1">A bottle arrived broken</dt>
+          <dd className="text-bourbon-stone">
+            Photograph the box and the bottle, then email us within seven days
+            of delivery with your order number. We ship a replacement at no
+            cost, and you don&apos;t need to send the broken bottle back. See
+            the{" "}
+            <Link href="/returns" className={linkClass}>
+              returns page
+            </Link>{" "}
+            for returning unopened bottles.
+          </dd>
+        </div>
+        <div>
+          <dt className="text-bourbon-deep font-semibold mb-1">
+            When will an allocated bottle be back?
+          </dt>
+          <dd className="text-bourbon-stone">
+            Allocated bottles reach us in small numbers, and many are released
+            only once a year. Join our newsletter to hear when a new allocation
+            arrives.
+          </dd>
+        </div>
+        <div>
+          <dt className="text-bourbon-deep font-semibold mb-1">Can I send a bottle as a gift?</dt>
+          <dd className="text-bourbon-stone">
+            Yes. The recipient must be 21 or over and there in person to sign
+            with photo ID, so send it where an adult will be during the day.
+            You can add a gift message at checkout, and we never put prices in
+            the box.
+          </dd>
+        </div>
+      </dl>
+      <p className="text-bourbon-stone text-sm mt-8">
+        More on ageing, proof and storage in our{" "}
+        <Link href="/faq" className={linkClass}>
+          bourbon FAQ
+        </Link>
+        .
+      </p>
+    </div>
+  );
+}
+
 export default function ContactPage() {
   return (
     <main className="bg-bourbon-cream min-h-screen">
@@ -134,6 +227,7 @@ export default function ContactPage() {
             Everything except the subject is required.
           </p>
           <ContactForm />
+          <QuickAnswers />
         </section>
 
         {/* Not a second white panel — hairline-separated channels sitting

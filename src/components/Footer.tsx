@@ -3,16 +3,17 @@
 import Link from "next/link";
 
 import { SOCIAL_ICON_PATHS, SOCIAL_PROFILES } from "@/lib/social";
+import { categoryPath } from "@/lib/shop-paths";
 
 const footerLinks = {
   Shop: [
     { name: "All Bourbon", href: "/shop" },
-    { name: "Pappy Van Winkle", href: "/shop?category=pappy" },
-    { name: "E.H. Taylor", href: "/shop?category=eh-taylor" },
-    { name: "Eagle Rare", href: "/shop?category=eagle-rare" },
-    { name: "Weller", href: "/shop?category=weller" },
-    { name: "Rye Whiskey", href: "/shop?category=rye" },
-    { name: "Limited Editions", href: "/shop?category=limited-edition" },
+    { name: "Pappy Van Winkle", href: categoryPath("pappy") },
+    { name: "E.H. Taylor", href: categoryPath("eh-taylor") },
+    { name: "Eagle Rare", href: categoryPath("eagle-rare") },
+    { name: "Weller", href: categoryPath("weller") },
+    { name: "Rye Whiskey", href: categoryPath("rye") },
+    { name: "Limited Editions", href: categoryPath("limited-edition") },
   ],
   Company: [
     { name: "Our Story", href: "/about" },

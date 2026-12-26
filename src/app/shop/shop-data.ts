@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { Availability } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { categoryBlurb } from "@/lib/category-guides";
 import { ageLabel } from "@/lib/product-format";
+import { categoryPath } from "@/lib/shop-paths";
 import type { ShopProductCard } from "./ShopGrid";
 
 // The shop is prebuilt: /shop and one page per category are rendered once,
@@ -64,23 +66,26 @@ export const SHOP_METADATA: Metadata = {
   },
 };
 
-/** A category page lives at /shop?category=<slug>; that URL is its canonical. */
+/** A category page lives at /shop/<slug>; that URL is its canonical. */
 export function categoryMetadata(cat: {
   slug: string;
   name: string;
   description: string | null;
 }): Metadata {
   const description = (
-    cat.description ??
+    categoryBlurb(cat) ??
     `Shop ${cat.name} Kentucky bourbon online — hand-selected bottles, allocated releases, shipped from our Lexington shop.`
   ).slice(0, 158);
-  const url = `/shop?category=${cat.slug}`;
+  const url = categoryPath(cat.slug);
+  // "Bourbon" is added only where the name lacks it: the bourbon category
+  // read "Bourbon Bourbon", and rye whiskey is not bourbon at all.
+  const subject = /bourbon|whiskey/i.test(cat.name) ? cat.name : `${cat.name} Bourbon`;
   return {
-    title: `${cat.name} Bourbon — Buy Online | Bourbon & Oak`,
+    title: `${subject} — Buy Online | Bourbon & Oak`,
     description,
     alternates: { canonical: url },
     openGraph: {
-      title: `${cat.name} Bourbon — Buy Online`,
+      title: `${subject} — Buy Online`,
       description,
       url,
       type: "website",

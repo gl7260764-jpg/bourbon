@@ -1,8 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import {
+  EXPRESS_SHIPPING_COST,
+  FLAT_SHIPPING_COST,
+  FREE_SHIPPING_THRESHOLD,
+} from "@/lib/commerce";
 
 export const metadata: Metadata = {
-  title: "Bourbon FAQ — Shipping, Allocation, Aging & Tasting | Bourbon & Oak",
+  title: "Bourbon FAQ: Shipping, Allocation & Aging | Bourbon & Oak",
   description:
     "Answers to the most-asked Kentucky bourbon questions: state shipping restrictions, single barrel vs small batch, bottled-in-bond, allocated bottles, and storage.",
   alternates: { canonical: "/faq" },
@@ -240,15 +245,18 @@ const faqs: QA[] = [
   },
   {
     q: "Do you offer free shipping?",
-    text: "Yes — orders over $250 ship free within the continental United States. Below that threshold, shipping is calculated at checkout based on weight and destination, typically $18–$32 for a single bottle and $35–$60 for a case. Allocated bottles ship in custom protective cartons.",
+    // Figures from lib/commerce, which checkout charges by. This answer said
+    // "free over $250, otherwise $18–$32" long after checkout changed.
+    text: `Yes — orders over $${FREE_SHIPPING_THRESHOLD} ship free within the continental United States. Below that, Regular shipping is a flat $${FLAT_SHIPPING_COST}, however many bottles you order. Express, delivered within 24–48 hours, is a flat $${EXPRESS_SHIPPING_COST} on any order. Allocated bottles ship in custom protective cartons.`,
     a: (
       <>
-        Yes — orders over <strong className="text-bourbon-deep">$250</strong>{" "}
-        ship free within the continental United States. Below that threshold,
-        shipping is calculated at checkout based on weight and destination,
-        typically $18–$32 for a single bottle and $35–$60 for a case.
-        Allocated bottles ship in custom protective cartons. Full details on
-        the{" "}
+        Yes — orders over{" "}
+        <strong className="text-bourbon-deep">${FREE_SHIPPING_THRESHOLD}</strong>{" "}
+        ship free within the continental United States. Below that, Regular
+        shipping is a flat ${FLAT_SHIPPING_COST}, however many bottles you
+        order. Express, delivered within 24–48 hours, is a flat $
+        {EXPRESS_SHIPPING_COST} on any order. Allocated bottles ship in custom
+        protective cartons. Full details on the{" "}
         <Link
           href="/shipping"
           className="text-bourbon-gold underline decoration-bourbon-gold/30 underline-offset-4 hover:decoration-bourbon-gold transition-colors"

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import ShopView from "../../ShopView";
-import { categoryMetadata, shopCards, shopCategories } from "../../shop-data";
+import ShopView from "../ShopView";
+import { categoryMetadata, shopCards, shopCategories } from "../shop-data";
 
-// The public URL is /shop?category=<slug> (next.config.ts rewrites it here),
-// and that is the canonical. This route exists so each category can be
-// prebuilt: a page that reads searchParams is rendered on every visit.
+// /shop/<slug>, prebuilt per category: a page that reads searchParams is
+// rendered on every visit. The old /shop?category=<slug> form still works
+// (proxy.ts redirects full page loads here; next.config.ts rewrites the rest).
 export const revalidate = 3600;
 
 interface PageProps {

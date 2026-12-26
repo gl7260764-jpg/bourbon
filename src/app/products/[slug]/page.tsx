@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { Availability, ProductionStyle } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { categoryPath } from "@/lib/shop-paths";
 import { buildProductMeta, getProductSeo } from "@/lib/product-seo";
 import ProductDetailClient, { type ProductDetailData } from "./ProductDetailClient";
 import RelatedProducts, { type RelatedProductCard } from "./RelatedProducts";
@@ -256,7 +257,7 @@ export default async function ProductPage({ params }: PageProps) {
         "@type": "ListItem",
         position: 3,
         name: product.category.name,
-        item: `${SITE_URL}/shop?category=${product.category.slug}`,
+        item: `${SITE_URL}${categoryPath(product.category.slug)}`,
       },
       {
         "@type": "ListItem",

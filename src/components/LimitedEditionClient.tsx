@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { categoryPath } from "@/lib/shop-paths";
 
 export interface LimitedEditionCard {
   id: string;
@@ -23,7 +24,7 @@ export default function LimitedEditionClient({
   product: LimitedEditionCard;
 }) {
   const ratingDisplay = Math.round(product.rating * 20);
-  const shopHref = `/shop?category=${product.categorySlug}`;
+  const shopHref = categoryPath(product.categorySlug);
 
   return (
     <section className="relative overflow-hidden">

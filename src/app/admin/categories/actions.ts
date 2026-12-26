@@ -28,7 +28,7 @@ function strOrNull(value: FormDataEntryValue | null) {
 function revalidateStorefrontCategory() {
   revalidatePath("/");
   revalidatePath("/shop");
-  revalidatePath("/shop/c/[category]", "page");
+  revalidatePath("/shop/[category]", "page");
   revalidatePath("/collection");
   revalidatePath("/products/[slug]", "page");
 }

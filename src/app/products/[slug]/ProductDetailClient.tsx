@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useCart } from "@/components/CartContext";
 import { useToast } from "@/components/CartToast";
 import VideoModal from "./VideoModal";
+import { categoryPath } from "@/lib/shop-paths";
 
 export interface ProductDetailData {
   id: string;
@@ -185,7 +186,7 @@ export default function ProductDetailClient({ product }: { product: ProductDetai
           <a href="/shop" className="hover:text-bourbon-gold transition-colors">Shop</a>
           <span>/</span>
           <a
-            href={`/shop?category=${product.category.slug}`}
+            href={categoryPath(product.category.slug)}
             className="hover:text-bourbon-gold transition-colors"
           >
             {product.category.name}

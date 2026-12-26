@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { categoryPath } from "@/lib/shop-paths";
 
 const HOME_LIMIT = 4;
 
@@ -85,7 +86,7 @@ export default async function HappyHour() {
           {cards.map((cat) => (
             <Link
               key={cat.id}
-              href={`/shop?category=${cat.slug}`}
+              href={categoryPath(cat.slug)}
               className="group bg-white border border-bourbon-deep/5 overflow-hidden shadow-sm hover:shadow-xl hover:shadow-bourbon-gold/10 hover:-translate-y-1 transition-all duration-500 flex flex-col"
             >
               <div className="relative h-40 sm:h-56 lg:h-64 overflow-hidden bg-bourbon-deep/5">

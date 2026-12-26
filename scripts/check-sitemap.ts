@@ -83,8 +83,7 @@ function routeOf(file: string): string {
       "/blog/[slug]": BLOG_POSTS.map((b) => `/blog/${b.slug}`),
       "/visit/[city]": LOCATIONS.map((l) => `/visit/${l.slug}`),
       "/products/[slug]": products.map((pr) => `/products/${pr.slug}`),
-      // Served at /shop?category=<slug> through a rewrite in next.config.ts.
-      "/shop/c/[category]": categories.map((c) => `/shop?category=${c.slug}`),
+      "/shop/[category]": categories.map((c) => `/shop/${c.slug}`),
     };
 
     if (route.includes("[")) {
@@ -106,15 +105,8 @@ function routeOf(file: string): string {
   const locs = entries.map((e) => String(e.url));
   const base = new URL(locs[0]).origin;
   const paths = locs.map((l) => l.replace(base, ""));
-  // /shop?category=rye is a page of its own (the /shop/c/[category] route);
-  // any other query is the plain route.
-  const actual = new Set(
-    paths.map((pth) =>
-      /^\/shop\?category=[^&]+$/.test(pth)
-        ? decodeURIComponent(pth)
-        : pth.split("?")[0] || "/",
-    ),
-  );
+  // A query never makes a page of its own: it is the plain route.
+  const actual = new Set(paths.map((pth) => decodeURIComponent(pth.split("?")[0] || "/")));
 
   const missing = [...expected].filter((r) => !actual.has(r)).sort();
   const orphaned = [...actual].filter((r) => !expected.has(r)).sort();

@@ -124,8 +124,12 @@ allowance (4h a month). Keep these in place:
   `PUSHER_SECRET` first: a wrong secret makes every trigger fail with 401.
 - `/shop` and its category pages are prebuilt (`src/app/shop/shop-data.ts`).
   Do not read `searchParams` in them: that renders the page on every visit.
-  Sorting happens in the browser; `/shop?category=x` is a rewrite in
-  `next.config.ts` to `/shop/c/x`.
+  Sorting happens in the browser. Categories live at `/shop/<slug>`; build
+  links with `categoryPath()` (`src/lib/shop-paths.ts`). Old
+  `/shop?category=x` links still work: `src/proxy.ts` 308s full page loads
+  (a `next.config` redirect would carry `?category=` along) and a
+  `beforeFiles` rewrite serves in-app navigations. Category guide copy is in
+  `src/lib/category-guides.ts`, keyed by slug.
 - `revalidatePath("/products/[slug]", "page")` rebuilds every product page;
   use it only when a change really touches them all.
 
